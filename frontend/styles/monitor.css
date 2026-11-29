@@ -306,6 +306,8 @@
   white-space: nowrap;
 }
 
+/* Under the job's name, so it stays in view where the table scrolls. */
 .monitor-job__action {
+  margin-top: 0.35rem;
   white-space: nowrap;
 }

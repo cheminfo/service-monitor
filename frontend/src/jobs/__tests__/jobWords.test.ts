@@ -19,6 +19,30 @@ test('a schedule is said in words, with whether the job runs at start', () => {
   ).toBe('Daily at 03:00 UTC');
 });
 
+test('a job its process starts by a rule of its own, with no schedule, runs when needed', () => {
+  expect(
+    scheduleWords({ schedule: null, atStart: false, startable: false }),
+  ).toBe('When needed');
+  expect(
+    scheduleWords({
+      schedule: null,
+      atStart: false,
+      nextAt: 1_790_000_000_000,
+    }),
+  ).toBe('When needed');
+  expect(
+    scheduleWords({
+      schedule: null,
+      atStart: false,
+      startable: true,
+      nextAt: null,
+    }),
+  ).toBe('On request');
+  expect(
+    scheduleWords({ schedule: null, atStart: true, startable: false }),
+  ).toBe('At start');
+});
+
 test('an interval is said in the largest unit it is a whole number of', () => {
   expect(spellInterval(7 * 24 * HOUR)).toBe('7 days');
   expect(spellInterval(24 * HOUR)).toBe('24 h');

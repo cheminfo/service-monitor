@@ -28,8 +28,9 @@ export interface JobsTableProps {
 /**
  * Every job the processes run: what it does, which process runs it, when it
  * runs by itself, how its last run went, and when it runs next, or what it
- * is doing now. A reader allowed to has a button to run each one now, which
- * asks first for a job long enough to be asked about.
+ * is doing now. A reader allowed to has a button under each job's name to run
+ * it now, which asks first for a job long enough to be asked about: under the
+ * name, it stays in view on a phone, where the table scrolls sideways.
  * @param props - See {@link JobsTableProps}.
  * @returns The table.
  */
@@ -48,7 +49,6 @@ export function JobsTable(props: JobsTableProps) {
             <th>When</th>
             <th>Last run</th>
             <th>Next</th>
-            {onStart !== undefined && <th aria-label="Run now" />}
           </tr>
         </thead>
         <tbody>
@@ -57,6 +57,11 @@ export function JobsTable(props: JobsTableProps) {
               <td>
                 <strong>{job.title}</strong>
                 <div className="monitor-faint">{job.what}</div>
+                {onStart !== undefined && job.startable && (
+                  <div className="monitor-job__action">
+                    <RunNow job={job} onStart={onStart} />
+                  </div>
+                )}
               </td>
               <td>{job.role}</td>
               <td>{scheduleWords(job)}</td>
@@ -66,11 +71,6 @@ export function JobsTable(props: JobsTableProps) {
               <td>
                 <NextRun job={job} now={now} />
               </td>
-              {onStart !== undefined && (
-                <td className="monitor-job__action">
-                  {job.startable && <RunNow job={job} onStart={onStart} />}
-                </td>
-              )}
             </tr>
           ))}
         </tbody>

@@ -8,15 +8,26 @@ const DAY = 24 * HOUR;
 
 /**
  * When a job runs, in words: `At start, then every 24 h`, `Daily at 03:00
- * UTC`, `On request`.
- * @param job - its schedule, and whether it runs at start
+ * UTC`, `On request`, or `When needed` for a job its process starts by a rule
+ * of its own.
+ * @param job - its schedule, whether it runs at start, and how else it starts
  * @param job.schedule - when it runs by itself
  * @param job.atStart - whether it runs each time its process starts
+ * @param job.startable - whether an operator may start it; when it may not,
+ *   and it has no schedule, its process starts it by a rule of its own
+ * @param job.nextAt - when it starts by itself next: set without a schedule,
+ *   its process starts it by a rule of its own
  * @returns the words
  */
-export function scheduleWords(job: Pick<JobView, 'schedule' | 'atStart'>) {
-  const { schedule, atStart } = job;
-  if (schedule === null) return atStart ? 'At start' : 'On request';
+export function scheduleWords(
+  job: Pick<JobView, 'schedule' | 'atStart'> &
+    Partial<Pick<JobView, 'startable' | 'nextAt'>>,
+) {
+  const { schedule, atStart, startable = true, nextAt = null } = job;
+  if (schedule === null) {
+    if (atStart) return 'At start';
+    return startable && nextAt === null ? 'On request' : 'When needed';
+  }
   const when =
     'everyMs' in schedule
       ? `every ${spellInterval(schedule.everyMs)}`
