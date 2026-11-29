@@ -6,6 +6,7 @@ import { HealthChecks } from '../HealthChecks.tsx';
 import { HostPanel } from '../HostPanel.tsx';
 import { ProcessesTable } from '../ProcessesTable.tsx';
 import { createMonitorClient } from '../apiClient.ts';
+import { JobsTable } from '../jobs/JobsTable.tsx';
 import { LogsViewer } from '../logs/LogsViewer.tsx';
 import type { MonitorStatus } from '../types.ts';
 
@@ -42,18 +43,31 @@ export interface ServiceMonitorProps {
    * @default 10000
    */
   refreshMs?: number;
+  /**
+   * Whether the reader may run a job now: the host's guard on
+   * `POST /jobs/:id` decides, and this only shows the buttons.
+   * @default false
+   */
+  canStartJobs?: boolean;
 }
 
 /**
  * The monitor of a service, a tab per section: the health checks and the
- * machine, every process, and what every process logged. The status is read
+ * machine, every job, every process, and what every process logged. The status is read
  * again every ten seconds while it is on show; the logs read their own lines.
  * @param props - See {@link ServiceMonitorProps}.
  * @returns The monitor.
  */
 export function ServiceMonitor(props: ServiceMonitorProps) {
-  const { apiBasePath, fetcher, onSectionChange, refreshMs = 10_000 } = props;
+  const {
+    apiBasePath,
+    fetcher,
+    onSectionChange,
+    refreshMs = 10_000,
+    canStartJobs = false,
+  } = props;
   const [ownSection, setOwnSection] = useState<MonitorSection>('overview');
+  const [startError, setStartError] = useState<string>();
   const section = props.section ?? ownSection;
   const client = useMemo(
     () => createMonitorClient(apiBasePath, fetcher),
@@ -64,6 +78,12 @@ export function ServiceMonitor(props: ServiceMonitorProps) {
     enabled: readsStatus,
     refreshMs,
   });
+  const startJob = (id: string) => {
+    setStartError(undefined);
+    client.startJob(id).then(reload, (error_: unknown) => {
+      setStartError(error_ instanceof Error ? error_.message : String(error_));
+    });
+  };
 
   return (
     <div className="monitor-page" data-testid="service-monitor">
@@ -100,6 +120,11 @@ export function ServiceMonitor(props: ServiceMonitorProps) {
           {error}
         </Callout>
       )}
+      {section === 'jobs' && startError !== undefined && (
+        <Callout intent="danger" icon="error" title="The job was not asked for">
+          {startError}
+        </Callout>
+      )}
       {section === 'logs' ? (
         <section className="monitor-panel" aria-labelledby="monitor-logs">
           <h2 id="monitor-logs">Logs</h2>
@@ -108,24 +133,38 @@ export function ServiceMonitor(props: ServiceMonitorProps) {
       ) : status === undefined ? (
         error === undefined && <Spinner size={24} />
       ) : (
-        <StatusSection section={section} status={status} />
+        <StatusSection
+          section={section}
+          status={status}
+          onStart={canStartJobs ? startJob : undefined}
+        />
       )}
     </div>
   );
 }
 
 /**
- * The overview or the processes, from one status.
+ * The overview, the jobs or the processes, from one status.
  * @param props - The section and the status.
  * @param props.section - Which one is on show.
  * @param props.status - What the server last answered.
+ * @param props.onStart - Asks for a job, for a reader allowed to.
  * @returns The section.
  */
 function StatusSection(props: {
   section: Exclude<MonitorSection, 'logs'>;
   status: MonitorStatus;
+  onStart: ((id: string) => void) | undefined;
 }) {
-  const { section, status } = props;
+  const { section, status, onStart } = props;
+  if (section === 'jobs') {
+    return (
+      <section className="monitor-panel" aria-labelledby="monitor-jobs">
+        <h2 id="monitor-jobs">Jobs</h2>
+        <JobsTable jobs={status.jobs} now={status.readAt} onStart={onStart} />
+      </section>
+    );
+  }
   if (section === 'processes') {
     return (
       <section className="monitor-panel" aria-labelledby="monitor-processes">

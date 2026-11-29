@@ -1,32 +1,22 @@
 import type {
   FastifyInstance,
   FastifyPluginAsync,
-  FastifySchema,
+  FastifyRequest,
   preHandlerHookHandler,
 } from 'fastify';
 
 import type { MonitorStatusOptions } from './health/status.ts';
 import { readMonitorStatus } from './health/status.ts';
 import { readHostMetrics } from './host/hostMetrics.ts';
-import { LEVELS } from './levels.ts';
+import { registerJobRoutes } from './jobs/jobRoutes.ts';
+import { registerLogRoutes } from './logs/logRoutes.ts';
+import { schedulePruning } from './pruning.ts';
+import { documented } from './routeSchema.ts';
 import type { MonitorStore } from './store/MonitorStore.ts';
-import { MAX_LIMIT } from './store/logQuery.ts';
 import type { LogRetention } from './store/retention.ts';
-import type {
-  LogFacetsResponse,
-  LogLevel,
-  LogsResponse,
-  MonitorStatus,
-  ProcessesResponse,
-} from './types.ts';
+import type { MonitorStatus, ProcessesResponse } from './types.ts';
 
 const DEFAULT_PREFIX = '/v1/monitor';
-
-/**
- * How long after the server is ready the lines are first pruned: past the
- * start, and before a server restarted more often than hourly never does.
- */
-const FIRST_PRUNE_DELAY_MS = 60_000;
 
 /**
  * A hook run before each route, as a route's own `preHandler` is: with a
@@ -71,16 +61,18 @@ export interface ServiceMonitorPluginOptions extends MonitorStatusOptions {
    * @default a week below `warn`, at most a million of them; ninety days for the others
    */
   retention?: LogRetention;
-}
-
-interface LogsQuerystring {
-  minLevel?: LogLevel;
-  topic?: string[];
-  role?: string[];
-  q?: string;
-  before?: number;
-  after?: number;
-  limit?: number;
+  /**
+   * The route config of `POST /jobs/:id`, for a guard that reads it to ask
+   * more of whoever starts a job than of whoever reads:
+   * `{ accountRole: 'write' }` with service-accounts-backend.
+   * @default undefined
+   */
+  jobRequestConfig?: Record<string, unknown>;
+  /**
+   * Who asks for a job, kept with its run: the account signed in.
+   * @default undefined — nobody is named
+   */
+  jobRequester?: (request: FastifyRequest) => string | null;
 }
 
 /**
@@ -90,7 +82,10 @@ interface LogsQuerystring {
  * - `GET /logs/facets` — the topics and roles that have logged;
  * - `GET /processes` — what every running process last reported;
  * - `GET /host` — the machine's processor, memory and data volume;
- * - `GET /status` — the health checks, the machine and the processes at once.
+ * - `GET /jobs` — every job the processes run, its last run and its next;
+ * - `POST /jobs/:id` — ask the process running a job to run it;
+ * - `GET /status` — the health checks, the machine, the processes and the
+ *   jobs at once.
  *
  * Mounted under `/v1/monitor`, or under the `prefix` it is registered with.
  * While the server runs it also deletes, once an hour, the lines past their
@@ -135,62 +130,22 @@ function registerRoutes(
     checks,
     pruneIntervalMs = 3_600_000,
     retention,
+    jobRequestConfig,
+    jobRequester,
   } = options;
   const store = () =>
     Promise.resolve(
       typeof options.store === 'function' ? options.store() : options.store,
     );
   schedulePruning(fastify, store, pruneIntervalMs, retention);
+  registerJobRoutes(fastify, {
+    store,
+    preHandler,
+    requestConfig: jobRequestConfig,
+    requester: jobRequester,
+  });
 
-  fastify.get<{ Querystring: LogsQuerystring }>(
-    '/logs',
-    {
-      preHandler,
-      schema: documented({
-        summary: 'A page of what every process logged, the newest first',
-        description:
-          'Filtered by the least severe level, by topic and by role, any of which may repeat, and by text the message holds. `before` reads the next older page; `after` the lines written since, the oldest first. A text search reads the most recent lines only, and says so with `truncated`.',
-        querystring: {
-          type: 'object',
-          additionalProperties: false,
-          properties: {
-            minLevel: { type: 'string', enum: [...LEVELS] },
-            topic: { type: 'array', items: { type: 'string' }, maxItems: 50 },
-            role: { type: 'array', items: { type: 'string' }, maxItems: 50 },
-            q: { type: 'string', maxLength: 200 },
-            before: { type: 'integer', minimum: 1 },
-            after: { type: 'integer', minimum: 0 },
-            limit: { type: 'integer', minimum: 1, maximum: MAX_LIMIT },
-          },
-        },
-      }),
-    },
-    async (request): Promise<LogsResponse> => {
-      const { minLevel, topic, role, q, before, after, limit } = request.query;
-      const opened = await store();
-      return opened.queryLogs({
-        minLevel,
-        topics: topic,
-        roles: role,
-        text: q?.trim(),
-        before,
-        after,
-        limit,
-      });
-    },
-  );
-
-  fastify.get(
-    '/logs/facets',
-    {
-      preHandler,
-      schema: documented({ summary: 'The topics and roles that have logged' }),
-    },
-    async (): Promise<LogFacetsResponse> => {
-      const opened = await store();
-      return opened.logFacets();
-    },
-  );
+  registerLogRoutes(fastify, { store, preHandler });
 
   fastify.get(
     '/processes',
@@ -237,70 +192,4 @@ function registerRoutes(
         checks,
       }),
   );
-}
-
-/**
- * Delete the lines past their retention once an hour while the server runs,
- * the first time a minute after it is ready. A pass still running when the
- * next is due is not doubled, and closing the server waits for it.
- * @param fastify - the instance
- * @param store - opens the store
- * @param intervalMs - how often; 0 never
- * @param retention - how long the lines are kept
- */
-function schedulePruning(
-  fastify: FastifyInstance,
-  store: () => Promise<MonitorStore>,
-  intervalMs: number,
-  retention: LogRetention | undefined,
-): void {
-  if (!(intervalMs > 0)) return;
-  let first: NodeJS.Timeout | undefined;
-  let every: NodeJS.Timeout | undefined;
-  let running: Promise<void> | undefined;
-
-  const prune = () => {
-    running ??= (async () => {
-      try {
-        const opened = await store();
-        const deleted = await opened.prune(Date.now(), retention);
-        if (deleted > 0) {
-          fastify.log.info(`${deleted} log lines past their retention deleted`);
-        }
-      } catch (error: unknown) {
-        fastify.log.warn({ err: error }, 'the log lines were not pruned');
-      }
-    })().finally(() => {
-      running = undefined;
-    });
-  };
-
-  fastify.addHook('onReady', async () => {
-    first = setTimeout(
-      () => {
-        prune();
-        every = setInterval(prune, intervalMs).unref();
-      },
-      Math.min(FIRST_PRUNE_DELAY_MS, intervalMs),
-    ).unref();
-  });
-  fastify.addHook('onClose', async () => {
-    clearTimeout(first);
-    clearInterval(every);
-    await running;
-  });
-}
-
-/**
- * A route's schema, with what the API documentation says of it. The keys are
- * \@fastify/swagger's, which Fastify keeps and ignores when it is absent.
- * @param schema - the summary, the description and the validation
- * @param schema.summary - one line
- * @param schema.description - more, when the summary is not enough
- * @returns the schema
- */
-function documented(
-  schema: { summary: string; description?: string } & FastifySchema,
-): FastifySchema {
-  return { tags: ['monitor'], ...schema } as FastifySchema;
 }

@@ -3,6 +3,10 @@
  * surface is small enough that a review catches the two drifting apart.
  */
 
+import type { JobView } from './jobTypes.ts';
+
+export type * from './jobTypes.ts';
+
 /**
  * The levels a line can carry, as pino and fifo-logger name them.
  */
@@ -231,4 +235,8 @@ export interface MonitorStatus {
   checks: HealthCheck[];
   host: HostMetrics;
   processes: ProcessView[];
+  /**
+   * Every job the processes declared, with its last run and its next.
+   */
+  jobs: JobView[];
 }

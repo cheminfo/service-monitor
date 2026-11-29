@@ -7,8 +7,8 @@ repository, like [sqlite3-viewer](https://github.com/cheminfo/sqlite3-viewer):
 
 | Package                                            | What it does                                                                                                                                                                |
 | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`service-monitor-backend`](./backend)             | The store, a pino destination, a heartbeat, the machine's figures, generic health checks, and a Fastify plugin.                                                             |
-| [`service-monitor-frontend`](./frontend)           | `<LogsViewer>`, `<ProcessesTable>`, `<HostPanel>` and `<HealthChecks>`, on Blueprint and react-cheminfo.                                                                    |
+| [`service-monitor-backend`](./backend)             | The store, a pino destination, a heartbeat, a job runner, the machine's figures, generic health checks, and a Fastify plugin.                                               |
+| [`service-monitor-frontend`](./frontend)           | `<LogsViewer>`, `<ProcessesTable>`, `<JobsTable>`, `<HostPanel>` and `<HealthChecks>`, on Blueprint and react-cheminfo.                                                     |
 | [`service-accounts-backend`](./accounts-backend)   | The accounts of a site, with three roles: PBKDF2 passwords, 400-day signed sessions, a SQLite store, the routes, a guard by role, and the administrator the `.env` defines. |
 | [`service-accounts-frontend`](./accounts-frontend) | `<SignInGate>`, `<SignInForm>`, `<SignInDialog>`, `<AccountsPage>` and `<AccountMenu>`, on Blueprint and react-cheminfo, in react-cheminfo's five languages.                |
 
@@ -38,6 +38,14 @@ the monitor's routes with the accounts.
 - **Reads stay fast at any size.** Warnings and errors have partial indexes of
   their own, so reading them never walks past the request lines; a text search
   reads the most recent 100,000 lines and says when it stopped short.
+- **A process declares its jobs**: the work it runs in the background, each
+  with when it runs by itself (`everyMs` after its last run, or `dailyAt` a
+  time in UTC), whether it also runs at start, and whether an operator may
+  start it. It runs them one at a time: what an operator asked for first, then
+  what is due. A failure is tried again after an hour, doubled at each further
+  failure, never later than the interval; a run a restart stopped is resumed
+  at once, the first time only. Every run is kept, the last hundred per job,
+  with how it went in one line.
 
 ## Backend
 
@@ -80,19 +88,79 @@ await fastify.register(serviceMonitorPlugin, {
 });
 ```
 
-| Route              | Answers                                                                                                         |
-| ------------------ | --------------------------------------------------------------------------------------------------------------- |
-| `GET /logs`        | a page of lines, the newest first; `minLevel`, `topic` and `role` (repeatable), `q`, `before`, `after`, `limit` |
-| `GET /logs/facets` | the topics and roles that have logged, with when each last did                                                  |
-| `GET /processes`   | what every process reported in the last day, each marked stale once it missed three beats                       |
-| `GET /host`        | the machine's processor, memory and data volume, and the container's when it runs in one                        |
-| `GET /status`      | the health checks, the machine and every process, read at one instant: what a monitor page shows but the lines  |
+| Route              | Answers                                                                                                                     |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `GET /logs`        | a page of lines, the newest first; `minLevel`, `topic` and `role` (repeatable), `q`, `before`, `after`, `limit`             |
+| `GET /logs/facets` | the topics and roles that have logged, with when each last did                                                              |
+| `GET /processes`   | what every process reported in the last day, each marked stale once it missed three beats                                   |
+| `GET /host`        | the machine's processor, memory and data volume, and the container's when it runs in one                                    |
+| `GET /jobs`        | every job the processes declared: when it runs, its last run, its next, and the run going on                                |
+| `POST /jobs/:id`   | ask the process running a job to run it: 202 with when, 404 for a job nobody declares, 409 for one that only runs by itself |
+| `GET /status`      | the health checks, the machine, every process and every job, read at one instant: what a monitor page shows but the lines   |
 
 `GET /status` judges the data volume, the container's memory, whether every
-process reports and every role in `expectedRoles` runs, and the errors of the
-last hour; `checks` adds the host's own. `readMonitorStatus` reads the same
-for a host that composes a status of its own, and `diskCheck`, `memoryCheck`,
-`processChecks`, `logErrorsCheck` and `sortChecks` are the pieces.
+process reports and every role in `expectedRoles` runs, whether every job runs
+on time, and the errors of the last hour; `checks` adds the host's own.
+`readMonitorStatus` reads the same for a host that composes a status of its
+own, and `diskCheck`, `memoryCheck`, `processChecks`, `jobChecks`,
+`logErrorsCheck` and `sortChecks` are the pieces.
+
+### Jobs
+
+```ts
+import { startHeartbeat, startJobRunner } from 'service-monitor-backend';
+
+const HOUR = 3_600_000;
+const heartbeat = startHeartbeat({ store: store(), role: 'sync', sink });
+const runner = startJobRunner({
+  store: store(),
+  role: 'sync',
+  heartbeat, // its activity says what runs, or what is next
+  logger,
+  jobs: [
+    {
+      id: 'sync',
+      title: 'Sync with COD',
+      what: 'Mirror COD, index what changed, then read what it brought.',
+      schedule: { everyMs: 24 * HOUR, firstDelayMs: 5 * 60_000 },
+      run: async ({ progress, signal }) => {
+        progress('rsync running');
+        const indexed = await syncOnce(signal);
+        return `${indexed} entries indexed`; // the run's one line
+      },
+    },
+    {
+      id: 'measures',
+      title: 'Measure every entry again',
+      what: 'Read the bonds, angles and torsions of every entry again.',
+      atStart: true, // resumes what a restart stopped
+      confirm: 'Every entry is read again, which takes about a day.',
+      // An operator's run redoes everything; the run at start what is left.
+      run: async ({ trigger }) => measure({ all: trigger === 'request' }),
+    },
+  ],
+});
+process.once('SIGTERM', () => void runner.stop()); // the running job's signal aborts
+```
+
+A job resolves with its one line, or `{ summary, failed: true }` for a run
+that went through without doing all it should; one that throws failed, with
+the error's message. `dueAt` replaces the schedule's rule for a job that
+keeps its own (a source's state, a backoff of its own); its `schedule` then
+only says when, in words. Job ids are unique across the service: the store is
+shared, and a request names the job alone. One process per role.
+
+The server lets an operator start them through the plugin, with the role the
+host's guard asks for, and names who asked:
+
+```ts
+await fastify.register(serviceMonitorPlugin, {
+  prefix: '/v1/admin/monitor',
+  store,
+  jobRequestConfig: { accountRole: 'write' }, // read by service-accounts' guard
+  jobRequester: (request) => request.signedInAccount?.username ?? null,
+});
+```
 
 ## Frontend
 
@@ -103,15 +171,20 @@ import { ServiceMonitor } from 'service-monitor-frontend';
 <ServiceMonitor
   apiBasePath="/v1/admin/monitor"
   fetcher={adminFetch} // the host's authentication, when a cookie does not carry it
-  section={section} // 'overview' | 'processes' | 'logs', from the address
+  section={section} // 'overview' | 'jobs' | 'processes' | 'logs', from the address
   onSectionChange={navigateToSection}
+  canStartJobs={role === 'write' || role === 'admin'} // shows the Run now buttons
 />;
 ```
 
 `<ServiceMonitor>` is the whole page: a tab per section, the status read again
 every ten seconds while it is on show. Give it the same `fetcher` at every
-render. `<LogsViewer>`, `<ProcessesTable>`, `<HostPanel>` and `<HealthChecks>`
-are its parts, for a host whose page holds more. The panels are styled with
+render. The Jobs tab lists every job: what it does, the process running it,
+when it runs, how its last run went and when it runs next, or what it is doing
+now; with `canStartJobs`, a button runs it now, asking first for a job that
+says what it costs. `<LogsViewer>`, `<ProcessesTable>`, `<JobsTable>`,
+`<HostPanel>` and `<HealthChecks>` are its parts, for a host whose page holds
+more. The panels are styled with
 the tokens of react-cheminfo's `chrome.css`.
 
 ## Development

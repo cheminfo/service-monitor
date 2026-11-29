@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
+import { JobRecords } from '../jobs/JobRecords.ts';
 import { LEVEL_VALUES } from '../levels.ts';
 import type {
   LogFacetsResponse,
@@ -71,6 +72,9 @@ export class MonitorStore {
     return new MonitorStore(database, options);
   }
 
+  /** The jobs the processes declared, their requests and their runs. */
+  readonly jobs: JobRecords;
+
   readonly #db: DatabaseSync;
   readonly #statements: Statements;
   readonly #maxScanLines: number;
@@ -79,6 +83,7 @@ export class MonitorStore {
     this.#db = database;
     this.#statements = prepareStatements(database);
     this.#maxScanLines = options.maxScanLines ?? 100_000;
+    this.jobs = new JobRecords(database);
   }
 
   /**
@@ -224,12 +229,14 @@ export class MonitorStore {
   }
 
   /**
-   * Delete the lines past their retention, and the processes long gone.
+   * Delete the lines past their retention, the processes long gone, and the
+   * runs of a job beyond the last hundred.
    * @param now - the current instant, in unix milliseconds
    * @param retention - how long lines are kept
    * @returns the lines deleted
    */
   prune(now: number, retention?: LogRetention): Promise<number> {
+    this.jobs.prune();
     return pruneLogs(this.#statements, now, retention);
   }
 

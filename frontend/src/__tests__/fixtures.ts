@@ -127,6 +127,7 @@ export const STATUS: MonitorStatus = {
   ],
   host: HOST,
   processes: [SERVER, IMPORT],
+  jobs: [],
 };
 
 /**

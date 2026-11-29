@@ -26,11 +26,13 @@ test('until the status answers, the overview says it is reading, and spins', () 
 
   expect(tabsOf(html)).toStrictEqual([
     'Overview (selected)',
+    'Jobs',
     'Processes',
     'Logs',
   ]);
   expect(visibleTexts(html)).toStrictEqual([
     'Overview',
+    'Jobs',
     'Processes',
     'Logs',
     'Refresh',
@@ -46,6 +48,7 @@ test('the logs section reads no status: no refresh, no reading note, the lines i
 
   expect(tabsOf(html)).toStrictEqual([
     'Overview',
+    'Jobs',
     'Processes',
     'Logs (selected)',
   ]);

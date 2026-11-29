@@ -295,3 +295,17 @@
     flex-basis: 100%;
   }
 }
+
+/* A job's line of what it did, cut to one line: the whole line on hover. */
+.monitor-job__summary {
+  overflow: hidden;
+  max-width: 28rem;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.monitor-job__action {
+  white-space: nowrap;
+}

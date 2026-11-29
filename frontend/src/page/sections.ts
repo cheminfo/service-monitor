@@ -1,7 +1,7 @@
 /**
  * The sections of a monitor page.
  */
-export type MonitorSection = 'overview' | 'processes' | 'logs';
+export type MonitorSection = 'overview' | 'jobs' | 'processes' | 'logs';
 
 /**
  * The sections, in the order the tabs list them.
@@ -11,6 +11,7 @@ export const MONITOR_SECTIONS: ReadonlyArray<{
   title: string;
 }> = [
   { id: 'overview', title: 'Overview' },
+  { id: 'jobs', title: 'Jobs' },
   { id: 'processes', title: 'Processes' },
   { id: 'logs', title: 'Logs' },
 ];

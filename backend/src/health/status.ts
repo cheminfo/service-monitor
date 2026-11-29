@@ -14,6 +14,7 @@ import {
   processChecks,
   sortChecks,
 } from './checks.ts';
+import { jobChecks } from './jobChecks.ts';
 
 const HOUR = 3_600_000;
 
@@ -59,10 +60,10 @@ export interface MonitorStatusOptions {
 }
 
 /**
- * Read the machine and every process at one instant, and judge them: the
- * data volume, the container's memory, whether every process reports and
- * every expected role runs, the host's own checks, and the errors of the last
- * hour.
+ * Read the machine, every process and every job at one instant, and judge
+ * them: the data volume, the container's memory, whether every process
+ * reports and every expected role runs, whether every job runs on time, the
+ * host's own checks, and the errors of the last hour.
  * @param store - the store the processes and the lines are read from
  * @param options - where the data lives, and what is expected
  * @returns the status, its checks the worst first
@@ -80,6 +81,7 @@ export async function readMonitorStatus(
   const readAt = Date.now();
   const host = readHostMetrics(dataDirectory);
   const processes = store.readProcesses(readAt);
+  const jobs = store.jobs.read();
   const errors = store.countRecentLogs('error', readAt - HOUR);
   return {
     readAt,
@@ -87,11 +89,13 @@ export async function readMonitorStatus(
       diskCheck(host),
       memoryCheck(host),
       ...processChecks(processes, { now: readAt, expectedRoles, mainRole }),
+      ...jobChecks(jobs, { now: readAt }),
       ...(await ownChecks(checks, { now: readAt, host, processes, store })),
       ...logErrorsCheck(errors),
     ]),
     host,
     processes,
+    jobs,
   };
 }
 

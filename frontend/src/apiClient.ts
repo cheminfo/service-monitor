@@ -1,5 +1,7 @@
 import type {
   HostMetrics,
+  JobRequestResponse,
+  JobsResponse,
   LogFacetsResponse,
   LogLevel,
   LogsResponse,
@@ -61,12 +63,13 @@ export function createMonitorClient(
   fetcher: typeof fetch = fetch.bind(globalThis),
 ) {
   /**
-   * Read one route.
+   * Call one route.
    * @param path - the route, with its query
+   * @param init - the method, for a route that is not read
    * @returns what it answered
    */
-  async function request<T>(path: string): Promise<T> {
-    const response = await fetcher(`${apiBasePath}${path}`);
+  async function request<T>(path: string, init?: RequestInit): Promise<T> {
+    const response = await fetcher(`${apiBasePath}${path}`, init);
     if (!response.ok) {
       throw new Error(
         `${apiBasePath}${path} answered ${response.status}: ${await readErrorMessage(response)}`,
@@ -82,6 +85,11 @@ export function createMonitorClient(
     processes: () => request<ProcessesResponse>('/processes'),
     host: () => request<HostMetrics>('/host'),
     status: () => request<MonitorStatus>('/status'),
+    jobs: () => request<JobsResponse>('/jobs'),
+    startJob: (id: string) =>
+      request<JobRequestResponse>(`/jobs/${encodeURIComponent(id)}`, {
+        method: 'POST',
+      }),
   };
 }
 

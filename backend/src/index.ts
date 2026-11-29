@@ -18,6 +18,19 @@ export { parseLogLine } from './logs/parseLogLine.ts';
 export type { ParsedLine } from './logs/parseLogLine.ts';
 export { startHeartbeat } from './heartbeat.ts';
 export type { Heartbeat, HeartbeatOptions } from './heartbeat.ts';
+export { startJobRunner } from './jobs/startJobRunner.ts';
+export type {
+  DueContext,
+  JobContext,
+  JobDefinition,
+  JobLogger,
+  JobResult,
+  JobRunner,
+  JobRunnerOptions,
+} from './jobs/jobDefinition.ts';
+export { nextRunAt, nextTimeOfDay, scheduleProblem } from './jobs/nextRunAt.ts';
+export { JobRecords, KEPT_RUNS } from './jobs/JobRecords.ts';
+export type { DeclaredJob, JobRequestOutcome } from './jobs/jobRows.ts';
 export { readHostMetrics } from './host/hostMetrics.ts';
 export { cpuQuota, readCgroupNumber, readCgroupText } from './host/cgroup.ts';
 export {
@@ -28,6 +41,8 @@ export {
   sortChecks,
 } from './health/checks.ts';
 export type { ProcessCheckOptions } from './health/checks.ts';
+export { jobChecks } from './health/jobChecks.ts';
+export type { JobCheckOptions } from './health/jobChecks.ts';
 export { readMonitorStatus } from './health/status.ts';
 export type { CheckContext, MonitorStatusOptions } from './health/status.ts';
 export {

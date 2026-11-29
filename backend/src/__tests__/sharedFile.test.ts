@@ -62,7 +62,7 @@ test("the host's own tables and migrations live in the same file", async () => {
     .get()?.version;
 
   expect(SCHEMA_TABLE).toBe('service_monitor_version');
-  expect([hostVersion, storeVersion]).toStrictEqual([2, 1]);
+  expect([hostVersion, storeVersion]).toStrictEqual([2, 2]);
 
   host.close();
 });

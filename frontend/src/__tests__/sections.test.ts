@@ -2,9 +2,10 @@ import { expect, test } from 'vitest';
 
 import { MONITOR_SECTIONS, isMonitorSection } from '../page/sections.ts';
 
-test('the tabs list the overview, the processes and the logs, in that order', () => {
+test('the tabs list the overview, the jobs, the processes and the logs, in that order', () => {
   expect(MONITOR_SECTIONS.map((section) => section.id)).toStrictEqual([
     'overview',
+    'jobs',
     'processes',
     'logs',
   ]);
