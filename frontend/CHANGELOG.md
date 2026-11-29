@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-frontend-v0.1.1...service-monitor-frontend-v0.2.0) (2026-11-29)
+
+
+### Features
+
+* run each process's jobs, and show them in a Jobs tab ([d9db2be](https://github.com/cheminfo/service-monitor/commit/d9db2be1e67f0f30cfef02e8d2b42084805ab7d2))
+
 ## [0.1.1](https://github.com/cheminfo/service-monitor/compare/service-monitor-frontend-v0.1.0...service-monitor-frontend-v0.1.1) (2026-10-26)
 
 
