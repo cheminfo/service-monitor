@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/cheminfo/service-monitor/compare/service-monitor-frontend-v0.2.0...service-monitor-frontend-v0.2.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* say when a job runs by a rule of its own, and keep Run now in view on a phone ([f79b9bc](https://github.com/cheminfo/service-monitor/commit/f79b9bc142268e5627f7b92d22e5fa33f122f8ec))
+
 ## [0.2.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-frontend-v0.1.1...service-monitor-frontend-v0.2.0) (2026-11-29)
 
 
