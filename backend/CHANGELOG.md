@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-backend-v0.2.0...service-monitor-backend-v0.3.0) (2026-12-18)
+
+
+### Features
+
+* record every request and guard access by address range ([8fc695f](https://github.com/cheminfo/service-monitor/commit/8fc695f2f921169ed6a6c28f5499dafdc29c94d9))
+
 ## [0.2.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-backend-v0.1.1...service-monitor-backend-v0.2.0) (2026-11-29)
 
 
