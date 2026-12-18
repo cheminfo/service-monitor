@@ -5,12 +5,15 @@ import type {
   preHandlerHookHandler,
 } from 'fastify';
 
+import { registerAccessRoutes } from './access/accessRoutes.ts';
 import type { MonitorStatusOptions } from './health/status.ts';
 import { readMonitorStatus } from './health/status.ts';
 import { readHostMetrics } from './host/hostMetrics.ts';
 import { registerJobRoutes } from './jobs/jobRoutes.ts';
 import { registerLogRoutes } from './logs/logRoutes.ts';
 import { schedulePruning } from './pruning.ts';
+import type { RequestRetention } from './requests/RequestRecords.ts';
+import { registerRequestRoutes } from './requests/requestRoutes.ts';
 import { documented } from './routeSchema.ts';
 import type { MonitorStore } from './store/MonitorStore.ts';
 import type { LogRetention } from './store/retention.ts';
@@ -73,6 +76,24 @@ export interface ServiceMonitorPluginOptions extends MonitorStatusOptions {
    * @default undefined — nobody is named
    */
   jobRequester?: (request: FastifyRequest) => string | null;
+  /**
+   * How long the requests `recordRequests` keeps are kept, and their counts.
+   * @default thirty days, at most a million; the counts four hundred days
+   */
+  requestRetention?: RequestRetention;
+  /**
+   * The route config of the routes that change the address rules, for a
+   * guard that reads it: `{ accountRole: 'write' }` with
+   * service-accounts-backend.
+   * @default undefined
+   */
+  accessChangeConfig?: Record<string, unknown>;
+  /**
+   * Who changes the address rules, kept with each change: the account signed
+   * in.
+   * @default undefined — nobody is named
+   */
+  accessChanger?: (request: FastifyRequest) => string | null;
 }
 
 /**
@@ -85,11 +106,17 @@ export interface ServiceMonitorPluginOptions extends MonitorStatusOptions {
  * - `GET /jobs` — every job the processes run, its last run and its next;
  * - `POST /jobs/:id` — ask the process running a job to run it;
  * - `GET /status` — the health checks, the machine, the processes and the
- *   jobs at once.
+ *   jobs at once;
+ * - `GET /requests`, `GET /requests/stats` and `GET /requests/addresses` —
+ *   the requests `recordRequests` keeps, their statistics and the busiest
+ *   addresses;
+ * - `GET /access`, `GET /access/decision`, `POST /access/ranges`, `PUT` and
+ *   `DELETE /access/ranges/:id`, `PUT /access/settings` — the address rules
+ *   `guardAccess` applies.
  *
  * Mounted under `/v1/monitor`, or under the `prefix` it is registered with.
- * While the server runs it also deletes, once an hour, the lines past their
- * retention.
+ * While the server runs it also deletes, once an hour, the lines and the
+ * requests past their retention.
  * @param fastify - the instance
  * @param options - the store, and the host's authentication
  */
@@ -132,12 +159,15 @@ function registerRoutes(
     retention,
     jobRequestConfig,
     jobRequester,
+    requestRetention,
+    accessChangeConfig,
+    accessChanger,
   } = options;
   const store = () =>
     Promise.resolve(
       typeof options.store === 'function' ? options.store() : options.store,
     );
-  schedulePruning(fastify, store, pruneIntervalMs, retention);
+  schedulePruning(fastify, store, pruneIntervalMs, retention, requestRetention);
   registerJobRoutes(fastify, {
     store,
     preHandler,
@@ -146,6 +176,13 @@ function registerRoutes(
   });
 
   registerLogRoutes(fastify, { store, preHandler });
+  registerRequestRoutes(fastify, { store, preHandler });
+  registerAccessRoutes(fastify, {
+    store,
+    preHandler,
+    changeConfig: accessChangeConfig,
+    changer: accessChanger,
+  });
 
   fastify.get(
     '/processes',

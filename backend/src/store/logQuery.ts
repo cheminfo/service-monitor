@@ -172,3 +172,15 @@ export function escapeLike(text: string): string {
 function placeholders(count: number): string {
   return Array.from({ length: count }, () => '?').join(', ');
 }
+
+/**
+ * How the store reads.
+ */
+export interface MonitorStoreOptions {
+  /**
+   * The most recent lines a text search reads: a search costs the same
+   * whatever the table holds, and says when it stopped short.
+   * @default 100000
+   */
+  maxScanLines?: number;
+}

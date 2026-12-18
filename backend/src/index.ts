@@ -52,4 +52,16 @@ export {
   isLogLevel,
   levelLabelOf,
 } from './levels.ts';
+export { recordRequests } from './requests/recordRequests.ts';
+export type { RequestRecordingOptions } from './requests/recordRequests.ts';
+export { annotateRequest } from './requests/requestState.ts';
+export type { RequestAnnotation } from './requests/requestState.ts';
+export { RequestRecords } from './requests/RequestRecords.ts';
+export type { RequestRetention } from './requests/RequestRecords.ts';
+export type { RequestQuery } from './requests/requestRows.ts';
+export { guardAccess } from './access/guardAccess.ts';
+export type { AccessGuardOptions } from './access/guardAccess.ts';
+export { AccessRules } from './access/AccessRules.ts';
+export { parseRange } from './access/addressRange.ts';
+export { spellLimit } from './access/decision.ts';
 export type * from './types.ts';

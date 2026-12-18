@@ -7,8 +7,8 @@ repository, like [sqlite3-viewer](https://github.com/cheminfo/sqlite3-viewer):
 
 | Package                                            | What it does                                                                                                                                                                |
 | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`service-monitor-backend`](./backend)             | The store, a pino destination, a heartbeat, a job runner, the machine's figures, generic health checks, and a Fastify plugin.                                               |
-| [`service-monitor-frontend`](./frontend)           | `<LogsViewer>`, `<ProcessesTable>`, `<JobsTable>`, `<HostPanel>` and `<HealthChecks>`, on Blueprint and react-cheminfo.                                                     |
+| [`service-monitor-backend`](./backend)             | The store, a pino destination, a heartbeat, a job runner, the machine's figures, generic health checks, request statistics, address rules, and a Fastify plugin.            |
+| [`service-monitor-frontend`](./frontend)           | `<LogsViewer>`, `<ProcessesTable>`, `<JobsTable>`, `<HostPanel>`, `<HealthChecks>`, `<RequestsPanel>` and `<AccessPanel>`, on Blueprint and react-cheminfo.                 |
 | [`service-accounts-backend`](./accounts-backend)   | The accounts of a site, with three roles: PBKDF2 passwords, 400-day signed sessions, a SQLite store, the routes, a guard by role, and the administrator the `.env` defines. |
 | [`service-accounts-frontend`](./accounts-frontend) | `<SignInGate>`, `<SignInForm>`, `<SignInDialog>`, `<AccountsPage>` and `<AccountMenu>`, on Blueprint and react-cheminfo, in react-cheminfo's five languages.                |
 
@@ -46,6 +46,16 @@ the monitor's routes with the accounts.
   failure, never later than the interval; a run a restart stopped is resumed
   at once, the first time only. Every run is kept, the last hundred per job,
   with how it went in one line.
+- **A request is kept with what answered it.** The host names a source
+  (`cache`, `spinus`, …) and a detail per request; triggers count every
+  request by the hour and by address as it is written, so the statistics never
+  read the requests themselves. Requests are kept thirty days, at most a
+  million; their counts four hundred days.
+- **Ranges of addresses have rules**: allowed, limited (so many requests per
+  window, per address or for the whole range) or blocked, until a date or for
+  good. The most specific range decides; an address no range names follows the
+  settings: served, with or without a default limit, or refused when only
+  listed ranges are served. A range's statistics are its addresses'.
 
 ## Backend
 
@@ -162,6 +172,47 @@ await fastify.register(serviceMonitorPlugin, {
 });
 ```
 
+### Requests and access
+
+```ts
+import {
+  annotateRequest,
+  guardAccess,
+  recordRequests,
+} from 'service-monitor-backend';
+
+// In the scope of the public routes: refuse or limit by address, then keep
+// every request with what answered it.
+await fastify.register(async (scope) => {
+  guardAccess(scope, {
+    store,
+    // Served whatever the rules say, still counted.
+    exempt: (request) => accounts.signedIn(request) !== undefined,
+  });
+  recordRequests(scope, { store });
+  scope.get('/predict', async (request) => {
+    annotateRequest(request, { source: 'cache', detail: { algorithm } });
+    return prediction;
+  });
+});
+```
+
+A blocked address gets 403 and one over its limit 429 with `retry-after`,
+each with a sentence saying why. The plugin answers the statistics and changes
+the rules; `accessChangeConfig` and `accessChanger` work as `jobRequestConfig`
+and `jobRequester` do, and `requestRetention` sets how long requests are kept.
+
+| Route                              | Answers                                                                                                      |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `GET /requests`                    | a page of requests, the newest first; `address`, `route`, `source`, `access`, `failed`, `before`, `limit`    |
+| `GET /requests/stats`              | the requests of a period by source, by access and by route, by the hour up to a week; `rangeId` or `address` |
+| `GET /requests/addresses`          | the busiest addresses of a period, with the range each falls in                                              |
+| `GET /access`                      | the settings and every range, with its requests over the period                                              |
+| `GET /access/decision`             | what the rules say of `address`, and why                                                                     |
+| `POST /access/ranges`              | add a range: 201, 400 with the reason, 409 when its addresses already have a rule                            |
+| `PUT`, `DELETE /access/ranges/:id` | change or remove a range                                                                                     |
+| `PUT /access/settings`             | the rule for the addresses no range names                                                                    |
+
 ## Frontend
 
 ```tsx
@@ -171,9 +222,11 @@ import { ServiceMonitor } from 'service-monitor-frontend';
 <ServiceMonitor
   apiBasePath="/v1/admin/monitor"
   fetcher={adminFetch} // the host's authentication, when a cookie does not carry it
-  section={section} // 'overview' | 'jobs' | 'processes' | 'logs', from the address
+  section={section} // a MonitorSection, from the address
   onSectionChange={navigateToSection}
   canStartJobs={role === 'write' || role === 'admin'} // shows the Run now buttons
+  sections={[...DEFAULT_MONITOR_SECTIONS, 'requests', 'access']} // a host that records requests
+  canManageAccess={role === 'write' || role === 'admin'} // shows the rule controls
 />;
 ```
 
@@ -182,9 +235,15 @@ every ten seconds while it is on show. Give it the same `fetcher` at every
 render. The Jobs tab lists every job: what it does, the process running it,
 when it runs, how its last run went and when it runs next, or what it is doing
 now; with `canStartJobs`, a button runs it now, asking first for a job that
-says what it costs. `<LogsViewer>`, `<ProcessesTable>`, `<JobsTable>`,
-`<HostPanel>` and `<HealthChecks>` are its parts, for a host whose page holds
-more. The panels are styled with
+says what it costs. The Requests tab charts the requests of a period by
+source, access or route, totals each route, and lists the latest requests,
+filtered by address, source, access or failure. The Access tab holds the
+settings, the ranges with their requests (a click charts one), the busiest
+addresses, and a check of what the rules say of one address; with
+`canManageAccess`, ranges are added, changed and removed there.
+`<LogsViewer>`, `<ProcessesTable>`, `<JobsTable>`, `<HostPanel>`,
+`<HealthChecks>`, `<RequestsPanel>` and `<AccessPanel>` are its parts, for a
+host whose page holds more. The panels are styled with
 the tokens of react-cheminfo's `chrome.css`.
 
 ## Development

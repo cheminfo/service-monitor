@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 
+import type { RequestRetention } from './requests/RequestRecords.ts';
 import type { MonitorStore } from './store/MonitorStore.ts';
 import type { LogRetention } from './store/retention.ts';
 
@@ -10,19 +11,22 @@ import type { LogRetention } from './store/retention.ts';
 const FIRST_PRUNE_DELAY_MS = 60_000;
 
 /**
- * Delete the lines past their retention once an hour while the server runs,
- * the first time a minute after it is ready. A pass still running when the
- * next is due is not doubled, and closing the server waits for it.
+ * Delete the lines and the requests past their retention once an hour while
+ * the server runs, the first time a minute after it is ready. A pass still
+ * running when the next is due is not doubled, and closing the server waits
+ * for it.
  * @param fastify - the instance
  * @param store - opens the store
  * @param intervalMs - how often; 0 never
  * @param retention - how long the lines are kept
+ * @param requestRetention - how long the requests are kept
  */
 export function schedulePruning(
   fastify: FastifyInstance,
   store: () => Promise<MonitorStore>,
   intervalMs: number,
   retention: LogRetention | undefined,
+  requestRetention?: RequestRetention,
 ): void {
   if (!(intervalMs > 0)) return;
   let first: NodeJS.Timeout | undefined;
@@ -37,8 +41,18 @@ export function schedulePruning(
         if (deleted > 0) {
           fastify.log.info(`${deleted} log lines past their retention deleted`);
         }
+        const requests = await opened.requests.prune(
+          Date.now(),
+          requestRetention,
+        );
+        if (requests > 0) {
+          fastify.log.info(`${requests} requests past their retention deleted`);
+        }
       } catch (error: unknown) {
-        fastify.log.warn({ err: error }, 'the log lines were not pruned');
+        fastify.log.warn(
+          { err: error },
+          'the log lines and requests were not pruned; the next round tries again',
+        );
       }
     })().finally(() => {
       running = undefined;

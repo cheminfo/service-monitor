@@ -2,7 +2,8 @@
 
 What every process of a service logs, how each one is doing, and the machine
 under them, kept in one SQLite file every process writes to: a pino
-destination, a heartbeat, the machine's figures, generic health checks, and a
+destination, a heartbeat, the machine's figures, generic health checks, the
+requests the service answered, rules on which addresses it serves, and a
 Fastify plugin that reads them. The page that shows them is
 [`service-monitor-frontend`](https://www.npmjs.com/package/service-monitor-frontend).
 
@@ -57,9 +58,10 @@ await fastify.register(serviceMonitorPlugin, {
 | `GET /host`        | the machine's processor, memory and data volume, and the container's when it runs in one                        |
 | `GET /status`      | the health checks, the machine and every process, read at one instant: what a monitor page shows but the lines  |
 
-The file, the levels and topics, the heartbeats and the retention are
-described in the
-[repository's README](https://github.com/cheminfo/service-monitor#the-model).
+Jobs, request recording (`recordRequests`, `annotateRequest`) and the address
+rules (`guardAccess`) are shown, with their routes, in the
+[repository's README](https://github.com/cheminfo/service-monitor#backend),
+which also describes the file, the levels and topics, and the retention.
 
 ## License
 

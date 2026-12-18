@@ -2,8 +2,10 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
+import { AccessRules } from '../access/AccessRules.ts';
 import { JobRecords } from '../jobs/JobRecords.ts';
 import { LEVEL_VALUES } from '../levels.ts';
+import { RequestRecords } from '../requests/RequestRecords.ts';
 import type {
   LogFacetsResponse,
   LogLevel,
@@ -13,7 +15,7 @@ import type {
 } from '../types.ts';
 
 import { TypedStatement } from './TypedStatement.ts';
-import type { LogQuery } from './logQuery.ts';
+import type { LogQuery, MonitorStoreOptions } from './logQuery.ts';
 import {
   buildLogQuery,
   clampLimit,
@@ -27,17 +29,7 @@ import { applyPragmas, entryOf, processOf } from './rows.ts';
 import type { LogRow, Statements, StoredLogRow } from './statements.ts';
 import { prepareStatements } from './statements.ts';
 
-/**
- * How the store reads.
- */
-export interface MonitorStoreOptions {
-  /**
-   * The most recent lines a text search reads: a search costs the same
-   * whatever the table holds, and says when it stopped short.
-   * @default 100000
-   */
-  maxScanLines?: number;
-}
+export type { MonitorStoreOptions } from './logQuery.ts';
 
 /**
  * What every process of a service logged, and what each running process last
@@ -75,6 +67,12 @@ export class MonitorStore {
   /** The jobs the processes declared, their requests and their runs. */
   readonly jobs: JobRecords;
 
+  /** The requests the service answered, and their counts. */
+  readonly requests: RequestRecords;
+
+  /** The ranges of addresses and their rules. */
+  readonly access: AccessRules;
+
   readonly #db: DatabaseSync;
   readonly #statements: Statements;
   readonly #maxScanLines: number;
@@ -84,6 +82,8 @@ export class MonitorStore {
     this.#statements = prepareStatements(database);
     this.#maxScanLines = options.maxScanLines ?? 100_000;
     this.jobs = new JobRecords(database);
+    this.requests = new RequestRecords(database);
+    this.access = new AccessRules(database);
   }
 
   /**
