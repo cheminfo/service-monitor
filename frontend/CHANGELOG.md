@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-frontend-v0.2.1...service-monitor-frontend-v0.3.0) (2026-12-18)
+
+
+### Features
+
+* show the requests and manage the address rules ([093ef15](https://github.com/cheminfo/service-monitor/commit/093ef151e059ceba1c237b9345a82e3c526696fb))
+
 ## [0.2.1](https://github.com/cheminfo/service-monitor/compare/service-monitor-frontend-v0.2.0...service-monitor-frontend-v0.2.1) (2026-11-29)
 
 
