@@ -1,7 +1,7 @@
 {
   "name": "service-monitor-frontend",
   "version": "0.2.1",
-  "description": "React and Blueprint panels for the service-monitor-backend plugin: the logs of every process by topic and level, the processes, the machine and the health checks.",
+  "description": "React and Blueprint panels for the service-monitor-backend plugin: the logs of every process by topic and level, the processes, the jobs, the machine, the health checks, the requests answered and the address rules.",
   "keywords": [
     "blueprintjs",
     "logs",
@@ -35,7 +35,7 @@
     "@blueprintjs/core": "^6.0.0",
     "@blueprintjs/icons": "^6.0.0",
     "react": "^18.0.0 || ^19.0.0",
-    "react-cheminfo": ">=0.51.0 <1"
+    "react-cheminfo": ">=0.58.0 <1"
   },
   "devDependencies": {
     "@blueprintjs/core": "^6.21.0",

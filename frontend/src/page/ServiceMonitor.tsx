@@ -1,17 +1,17 @@
-import { Button, Callout, Spinner, Tab, Tabs } from '@blueprintjs/core';
+import { Button, Callout, Tab, Tabs } from '@blueprintjs/core';
 import { useMemo, useState } from 'react';
 import { formatRelativeTime } from 'react-cheminfo/core';
 
-import { HealthChecks } from '../HealthChecks.tsx';
-import { HostPanel } from '../HostPanel.tsx';
-import { ProcessesTable } from '../ProcessesTable.tsx';
 import { createMonitorClient } from '../apiClient.ts';
-import { JobsTable } from '../jobs/JobsTable.tsx';
-import { LogsViewer } from '../logs/LogsViewer.tsx';
 import type { MonitorStatus } from '../types.ts';
 
+import { SectionBody } from './SectionBody.tsx';
 import type { MonitorSection } from './sections.ts';
-import { MONITOR_SECTIONS } from './sections.ts';
+import {
+  DEFAULT_MONITOR_SECTIONS,
+  MONITOR_SECTIONS,
+  readsStatus as sectionReadsStatus,
+} from './sections.ts';
 import { useMonitorStatus } from './useMonitorStatus.ts';
 
 /**
@@ -49,12 +49,26 @@ export interface ServiceMonitorProps {
    * @default false
    */
   canStartJobs?: boolean;
+  /**
+   * The sections offered, shown in the order of `MONITOR_SECTIONS`. Add
+   * `requests` and `access` on a host that records its requests with
+   * `recordRequests` and guards them with `guardAccess`.
+   * @default DEFAULT_MONITOR_SECTIONS — the overview, jobs, processes and logs
+   */
+  sections?: readonly MonitorSection[];
+  /**
+   * Whether the reader may change the access rules: the host's guard on the
+   * routes that change them decides, and this only shows the controls.
+   * @default false
+   */
+  canManageAccess?: boolean;
 }
 
 /**
  * The monitor of a service, a tab per section: the health checks and the
- * machine, every job, every process, and what every process logged. The status is read
- * again every ten seconds while it is on show; the logs read their own lines.
+ * machine, the requests answered and the access rules, every job, every
+ * process, and what every process logged. The status is read again every ten
+ * seconds while it is on show; the other sections read their own.
  * @param props - See {@link ServiceMonitorProps}.
  * @returns The monitor.
  */
@@ -65,15 +79,24 @@ export function ServiceMonitor(props: ServiceMonitorProps) {
     onSectionChange,
     refreshMs = 10_000,
     canStartJobs = false,
+    sections = DEFAULT_MONITOR_SECTIONS,
+    canManageAccess = false,
   } = props;
   const [ownSection, setOwnSection] = useState<MonitorSection>('overview');
   const [startError, setStartError] = useState<string>();
   const section = props.section ?? ownSection;
+  const offered = useMemo(() => {
+    const kept: Array<(typeof MONITOR_SECTIONS)[number]> = [];
+    for (const one of MONITOR_SECTIONS) {
+      if (sections.includes(one.id)) kept.push(one);
+    }
+    return kept;
+  }, [sections]);
   const client = useMemo(
     () => createMonitorClient(apiBasePath, fetcher),
     [apiBasePath, fetcher],
   );
-  const readsStatus = section !== 'logs';
+  const readsStatus = sectionReadsStatus(section);
   const { status, error, reload } = useMonitorStatus(client, {
     enabled: readsStatus,
     refreshMs,
@@ -96,7 +119,7 @@ export function ServiceMonitor(props: ServiceMonitorProps) {
             onSectionChange?.(id as MonitorSection);
           }}
         >
-          {MONITOR_SECTIONS.map(({ id, title }) => (
+          {offered.map(({ id, title }) => (
             <Tab key={id} id={id} title={title} />
           ))}
         </Tabs>
@@ -105,13 +128,49 @@ export function ServiceMonitor(props: ServiceMonitorProps) {
         )}
       </div>
       {readsStatus && (
-        <p className="monitor-note">
-          {status === undefined
-            ? 'Reading…'
-            : `Read ${formatRelativeTime(status.readAt)} from ${status.host.hostname}; read again every ${Math.round(refreshMs / 1000)} s.`}
-        </p>
+        <StatusNote status={status} error={error} refreshMs={refreshMs} />
       )}
-      {readsStatus && error !== undefined && (
+      {section === 'jobs' && startError !== undefined && (
+        <Callout intent="danger" icon="error" title="The job was not asked for">
+          {startError}
+        </Callout>
+      )}
+      <SectionBody
+        section={section}
+        client={client}
+        apiBasePath={apiBasePath}
+        fetcher={fetcher}
+        canManageAccess={canManageAccess}
+        status={status}
+        statusError={error}
+        onStart={canStartJobs ? startJob : undefined}
+      />
+    </div>
+  );
+}
+
+/**
+ * When the status was read, and why it was not.
+ * @param props - The status and its error.
+ * @param props.status - What the server last answered, if it did.
+ * @param props.error - Why the last reading failed.
+ * @param props.refreshMs - How often it is read again.
+ * @returns The note.
+ */
+function StatusNote(props: {
+  status: MonitorStatus | undefined;
+  error: string | undefined;
+  refreshMs: number;
+}) {
+  const { status, error, refreshMs } = props;
+  return (
+    <>
+      <p className="monitor-note">
+        {status === undefined
+          ? 'Reading…'
+          : `Read ${formatRelativeTime(status.readAt)} from ${status.host.hostname}; read again every ${Math.round(refreshMs / 1000)} s.`}
+      </p>
+      {error !== undefined && (
         <Callout
           intent="danger"
           icon="error"
@@ -120,69 +179,6 @@ export function ServiceMonitor(props: ServiceMonitorProps) {
           {error}
         </Callout>
       )}
-      {section === 'jobs' && startError !== undefined && (
-        <Callout intent="danger" icon="error" title="The job was not asked for">
-          {startError}
-        </Callout>
-      )}
-      {section === 'logs' ? (
-        <section className="monitor-panel" aria-labelledby="monitor-logs">
-          <h2 id="monitor-logs">Logs</h2>
-          <LogsViewer apiBasePath={apiBasePath} fetcher={fetcher} />
-        </section>
-      ) : status === undefined ? (
-        error === undefined && <Spinner size={24} />
-      ) : (
-        <StatusSection
-          section={section}
-          status={status}
-          onStart={canStartJobs ? startJob : undefined}
-        />
-      )}
-    </div>
-  );
-}
-
-/**
- * The overview, the jobs or the processes, from one status.
- * @param props - The section and the status.
- * @param props.section - Which one is on show.
- * @param props.status - What the server last answered.
- * @param props.onStart - Asks for a job, for a reader allowed to.
- * @returns The section.
- */
-function StatusSection(props: {
-  section: Exclude<MonitorSection, 'logs'>;
-  status: MonitorStatus;
-  onStart: ((id: string) => void) | undefined;
-}) {
-  const { section, status, onStart } = props;
-  if (section === 'jobs') {
-    return (
-      <section className="monitor-panel" aria-labelledby="monitor-jobs">
-        <h2 id="monitor-jobs">Jobs</h2>
-        <JobsTable jobs={status.jobs} now={status.readAt} onStart={onStart} />
-      </section>
-    );
-  }
-  if (section === 'processes') {
-    return (
-      <section className="monitor-panel" aria-labelledby="monitor-processes">
-        <h2 id="monitor-processes">Processes</h2>
-        <ProcessesTable processes={status.processes} now={status.readAt} />
-      </section>
-    );
-  }
-  return (
-    <div className="monitor-grid">
-      <section className="monitor-panel" aria-labelledby="monitor-health">
-        <h2 id="monitor-health">Health</h2>
-        <HealthChecks checks={status.checks} />
-      </section>
-      <section className="monitor-panel" aria-labelledby="monitor-machine">
-        <h2 id="monitor-machine">Machine</h2>
-        <HostPanel host={status.host} />
-      </section>
-    </div>
+    </>
   );
 }

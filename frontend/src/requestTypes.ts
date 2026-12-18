@@ -1,0 +1,174 @@
+/**
+ * The requests a service answered, as the routes answer them. The frontend
+ * package holds the same file, as it holds `types.ts`.
+ */
+
+/**
+ * What became of a request: answered, refused by an address rule, or refused
+ * because its sender went past a rate limit.
+ */
+export type RequestAccess = 'allowed' | 'blocked' | 'limited';
+
+/**
+ * One request the service answered.
+ */
+export interface RequestEntry {
+  /**
+   * Grows with every request kept.
+   */
+  id: number;
+  /**
+   * When it arrived, in unix milliseconds.
+   */
+  at: number;
+  /**
+   * How long the answer took, in milliseconds.
+   */
+  durationMs: number;
+  method: string;
+  /**
+   * The route that answered, as declared: `/v1/items/:id`.
+   */
+  route: string;
+  /**
+   * The path asked for, without its query.
+   */
+  path: string;
+  status: number;
+  /**
+   * The client's address, as the server's `trustProxy` reads it.
+   */
+  address: string;
+  /**
+   * The range of addresses whose rule applied, or null.
+   */
+  rangeId: number | null;
+  access: RequestAccess;
+  /**
+   * Where the answer came from, as the service names it: `cache`, `computed`,
+   * the remote service it asked. Null when the service does not say.
+   */
+  source: string | null;
+  /**
+   * What the service kept about it, such as its options and timings.
+   */
+  detail: Record<string, unknown> | null;
+  userAgent: string | null;
+}
+
+/**
+ * A page of requests.
+ */
+export interface RequestsResponse {
+  requests: RequestEntry[];
+  /**
+   * The `before` of the next page, or null when this one is the last.
+   */
+  nextBefore: number | null;
+}
+
+/**
+ * How finely a series is cut.
+ */
+export type RequestBucket = 'hour' | 'day';
+
+/**
+ * Counts that add up across a period.
+ */
+export interface RequestCounts {
+  requests: number;
+  /**
+   * Answered with a status from 400 to 499, refusals included.
+   */
+  clientErrors: number;
+  /**
+   * Answered with a status of 500 or more.
+   */
+  serverErrors: number;
+  /**
+   * The time every answer took, summed, in milliseconds.
+   */
+  durationMs: number;
+}
+
+/**
+ * One value of a dimension, and its counts in the period.
+ */
+export interface RequestGroup extends RequestCounts {
+  /**
+   * The source, the route or the access; `''` for a request whose service
+   * named no source.
+   */
+  key: string;
+  /**
+   * The requests of each slot, in the slots' order; empty for a dimension
+   * read without a series.
+   */
+  counts: number[];
+}
+
+/**
+ * The requests of a period, cut into slots, by source, by route and by
+ * access.
+ */
+export interface RequestStatsResponse {
+  /**
+   * The first slot's start, in unix milliseconds.
+   */
+  from: number;
+  /**
+   * The end of the last slot, in unix milliseconds.
+   */
+  to: number;
+  bucket: RequestBucket;
+  /**
+   * The start of each slot, in unix milliseconds, UTC.
+   */
+  slots: number[];
+  totals: RequestCounts;
+  /**
+   * The requests answered, by where the answer came from, with a series.
+   */
+  bySource: RequestGroup[];
+  /**
+   * Every request, by whether it was answered, with a series.
+   */
+  byAccess: RequestGroup[];
+  /**
+   * Every request, by route, without a series. Empty for the statistics of
+   * a range or an address, which are kept by source alone.
+   */
+  byRoute: RequestGroup[];
+}
+
+/**
+ * An address that sent requests in a period, and the range it falls in.
+ */
+export interface RequestAddress extends RequestCounts {
+  address: string;
+  /**
+   * The most specific range it falls in, or null.
+   */
+  rangeId: number | null;
+  /**
+   * The requests refused by a rule.
+   */
+  blocked: number;
+  /**
+   * The requests refused past a rate limit.
+   */
+  limited: number;
+  /**
+   * When it last sent one, in unix milliseconds.
+   */
+  lastAt: number;
+}
+
+/**
+ * The addresses that sent the most requests in a period.
+ */
+export interface RequestAddressesResponse {
+  from: number;
+  to: number;
+  addresses: RequestAddress[];
+}

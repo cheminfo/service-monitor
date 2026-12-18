@@ -8,11 +8,26 @@ export type { JobsTableProps } from './jobs/JobsTable.tsx';
 export { RUN_TAGS, scheduleWords, spellInterval } from './jobs/jobWords.ts';
 export { ServiceMonitor } from './page/ServiceMonitor.tsx';
 export type { ServiceMonitorProps } from './page/ServiceMonitor.tsx';
-export { MONITOR_SECTIONS, isMonitorSection } from './page/sections.ts';
+export {
+  DEFAULT_MONITOR_SECTIONS,
+  MONITOR_SECTIONS,
+  isMonitorSection,
+} from './page/sections.ts';
 export type { MonitorSection } from './page/sections.ts';
 export { useMonitorStatus } from './page/useMonitorStatus.ts';
 export type { MonitorStatusReading } from './page/useMonitorStatus.ts';
 export { createMonitorClient, logsSearch } from './apiClient.ts';
+export type {
+  RequestFilters,
+  RequestStatsQuery,
+} from './requests/requestSearch.ts';
+export { RequestsPanel } from './requests/RequestsPanel.tsx';
+export { RequestsChart } from './requests/RequestsChart.tsx';
+export type { RequestsChartProps } from './requests/RequestsChart.tsx';
+export { RequestTable } from './requests/RequestTable.tsx';
+export type { RequestTableProps } from './requests/RequestTable.tsx';
+export { AccessPanel } from './access/AccessPanel.tsx';
+export type { AccessPanelProps } from './access/AccessPanel.tsx';
 export type { LogFilters, LogPage, MonitorClient } from './apiClient.ts';
 export { LEVELS, LEVEL_INTENT } from './levels.ts';
 export type * from './types.ts';

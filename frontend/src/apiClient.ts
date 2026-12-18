@@ -1,4 +1,14 @@
 import type {
+  RequestFilters,
+  RequestStatsQuery,
+} from './requests/requestSearch.ts';
+import { requestsSearch, searchOf } from './requests/requestSearch.ts';
+import type {
+  AccessDecision,
+  AccessRange,
+  AccessRangeInput,
+  AccessRangesResponse,
+  AccessSettings,
   HostMetrics,
   JobRequestResponse,
   JobsResponse,
@@ -7,6 +17,9 @@ import type {
   LogsResponse,
   MonitorStatus,
   ProcessesResponse,
+  RequestAddressesResponse,
+  RequestStatsResponse,
+  RequestsResponse,
 } from './types.ts';
 
 /**
@@ -75,6 +88,7 @@ export function createMonitorClient(
         `${apiBasePath}${path} answered ${response.status}: ${await readErrorMessage(response)}`,
       );
     }
+    if (response.status === 204) return undefined as T;
     return response.json() as Promise<T>;
   }
 
@@ -90,6 +104,33 @@ export function createMonitorClient(
       request<JobRequestResponse>(`/jobs/${encodeURIComponent(id)}`, {
         method: 'POST',
       }),
+    requests: (filters: RequestFilters = {}) =>
+      request<RequestsResponse>(`/requests?${requestsSearch(filters)}`),
+    requestStats: (query: RequestStatsQuery = {}) =>
+      request<RequestStatsResponse>(
+        `/requests/stats?${searchOf({ ...query })}`,
+      ),
+    requestAddresses: (period: {
+      from?: number;
+      to?: number;
+      limit?: number;
+    }) =>
+      request<RequestAddressesResponse>(
+        `/requests/addresses?${searchOf(period)}`,
+      ),
+    access: (period: { from?: number; to?: number } = {}) =>
+      request<AccessRangesResponse>(`/access?${searchOf(period)}`),
+    accessDecision: (address: string) =>
+      request<AccessDecision>(`/access/decision?${searchOf({ address })}`),
+    addRange: (input: AccessRangeInput) =>
+      request<AccessRange>('/access/ranges', sending('POST', input)),
+    changeRange: (id: number, input: AccessRangeInput) =>
+      request<AccessRange>(`/access/ranges/${id}`, sending('PUT', input)),
+    removeRange: (id: number) =>
+      request<undefined>(`/access/ranges/${id}`, { method: 'DELETE' }),
+    changeAccessSettings: (
+      settings: Pick<AccessSettings, 'mode' | 'defaultLimit'>,
+    ) => request<AccessSettings>('/access/settings', sending('PUT', settings)),
   };
 }
 
@@ -116,6 +157,20 @@ export function logsSearch(filters: LogFilters, page: LogPage = {}): string {
   if (page.after !== undefined) query.set('after', String(page.after));
   if (page.limit !== undefined) query.set('limit', String(page.limit));
   return query.toString();
+}
+
+/**
+ * The options of a request sending a body as JSON.
+ * @param method - the method
+ * @param body - what is sent
+ * @returns the options
+ */
+function sending(method: string, body: unknown): RequestInit {
+  return {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  };
 }
 
 /**

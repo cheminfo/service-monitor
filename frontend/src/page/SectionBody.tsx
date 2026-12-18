@@ -1,0 +1,112 @@
+import { Spinner } from '@blueprintjs/core';
+
+import { HealthChecks } from '../HealthChecks.tsx';
+import { HostPanel } from '../HostPanel.tsx';
+import { ProcessesTable } from '../ProcessesTable.tsx';
+import { AccessPanel } from '../access/AccessPanel.tsx';
+import type { MonitorClient } from '../apiClient.ts';
+import { JobsTable } from '../jobs/JobsTable.tsx';
+import { LogsViewer } from '../logs/LogsViewer.tsx';
+import { RequestsPanel } from '../requests/RequestsPanel.tsx';
+import type { MonitorStatus } from '../types.ts';
+
+import type { MonitorSection } from './sections.ts';
+
+/**
+ * What a section of the monitor is drawn from.
+ */
+export interface SectionBodyProps {
+  section: MonitorSection;
+  client: MonitorClient;
+  apiBasePath: string;
+  fetcher: typeof fetch | undefined;
+  canManageAccess: boolean;
+  /**
+   * What the server last answered, for the sections drawn from the status.
+   */
+  status: MonitorStatus | undefined;
+  /**
+   * Why the status was not read: no spinner is shown then.
+   */
+  statusError: string | undefined;
+  onStart: ((id: string) => void) | undefined;
+}
+
+/**
+ * The section on show: the requests, the access rules and the logs read
+ * their own data; the others are drawn from the status.
+ * @param props - See {@link SectionBodyProps}.
+ * @returns The section.
+ */
+export function SectionBody(props: SectionBodyProps) {
+  const {
+    section,
+    client,
+    apiBasePath,
+    fetcher,
+    canManageAccess,
+    status,
+    statusError,
+    onStart,
+  } = props;
+  if (section === 'requests') return <RequestsPanel client={client} />;
+  if (section === 'access') {
+    return <AccessPanel client={client} canManage={canManageAccess} />;
+  }
+  if (section === 'logs') {
+    return (
+      <section className="monitor-panel" aria-labelledby="monitor-logs">
+        <h2 id="monitor-logs">Logs</h2>
+        <LogsViewer apiBasePath={apiBasePath} fetcher={fetcher} />
+      </section>
+    );
+  }
+  if (status === undefined) {
+    return statusError === undefined ? <Spinner size={24} /> : null;
+  }
+  return <StatusSection section={section} status={status} onStart={onStart} />;
+}
+
+/**
+ * The overview, the jobs or the processes, from one status.
+ * @param props - The section and the status.
+ * @param props.section - Which one is on show.
+ * @param props.status - What the server last answered.
+ * @param onStart - Asks for a job, for a reader allowed to.
+ * @returns The section.
+ */
+function StatusSection(props: {
+  section: MonitorSection;
+  status: MonitorStatus;
+  onStart: ((id: string) => void) | undefined;
+}) {
+  const { section, status, onStart } = props;
+  if (section === 'jobs') {
+    return (
+      <section className="monitor-panel" aria-labelledby="monitor-jobs">
+        <h2 id="monitor-jobs">Jobs</h2>
+        <JobsTable jobs={status.jobs} now={status.readAt} onStart={onStart} />
+      </section>
+    );
+  }
+  if (section === 'processes') {
+    return (
+      <section className="monitor-panel" aria-labelledby="monitor-processes">
+        <h2 id="monitor-processes">Processes</h2>
+        <ProcessesTable processes={status.processes} now={status.readAt} />
+      </section>
+    );
+  }
+  return (
+    <div className="monitor-grid">
+      <section className="monitor-panel" aria-labelledby="monitor-health">
+        <h2 id="monitor-health">Health</h2>
+        <HealthChecks checks={status.checks} />
+      </section>
+      <section className="monitor-panel" aria-labelledby="monitor-machine">
+        <h2 id="monitor-machine">Machine</h2>
+        <HostPanel host={status.host} />
+      </section>
+    </div>
+  );
+}
