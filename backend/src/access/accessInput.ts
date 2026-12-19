@@ -1,98 +1,160 @@
-import type { AccessMode, AccessRangeInput, RateLimit } from '../types.ts';
+import type {
+  AccessPolicy,
+  AccessRule,
+  AccessRuleInput,
+  AccessRuleKind,
+  AccessSettingsInput,
+  RateLimit,
+  RouteRule,
+  RouteRuleInput,
+} from '../types.ts';
 
-import type { ParsedRange } from './addressRange.ts';
-import { parseRange } from './addressRange.ts';
+import { parseHostName, parseRange } from './addressRange.ts';
 
 /**
- * The longest window of a limit: a day.
+ * The longest window of a limit: 31 days.
  */
-export const MAX_WINDOW_MS = 86_400_000;
+export const MAX_WINDOW_MS = 31 * 86_400_000;
 
 /**
- * A range as it is written: its text read, its limit settled.
+ * What everyone's rule is called.
  */
-export interface CheckedRange {
-  parsed: ParsedRange;
-  label: string;
-  policy: AccessRangeInput['policy'];
-  limit: RateLimit | null;
-  note: string;
-  expiresAt: number | null;
-}
+export const EVERYONE = 'Everyone';
 
 /**
- * Read a range an operator wrote.
+ * A rule as it is written: its texts trimmed, its addresses and its limits
+ * settled.
+ */
+export type CheckedRule = Pick<
+  AccessRule,
+  | 'kind'
+  | 'label'
+  | 'addresses'
+  | 'routes'
+  | 'limitScope'
+  | 'note'
+  | 'expiresAt'
+>;
+
+const CARRIERS: Readonly<Record<AccessRuleKind, string>> = {
+  everyone: 'The rule of everyone',
+  addresses: 'A rule of addresses',
+  token: 'A token',
+};
+
+/**
+ * Read a rule an operator wrote.
  *
- * - The range is kept as its network address and prefix.
- * - A limit is kept for the `limit` policy alone, and required by it.
+ * - A range is kept as its network address and prefix, a host name in
+ *   lowercase, and each once.
+ * - Everyone's rule names any address, never ends, and covers every route.
  * - The label and the note are trimmed.
  * @param input - what the operator wrote
- * @returns the range, or the sentence that says what is wrong with it
+ * @returns the rule, or the sentence that says what is wrong with it
  */
-export function checkRange(input: AccessRangeInput): CheckedRange | string {
-  const parsed = parseRange(input.cidr);
-  if (parsed === undefined) {
-    return `"${input.cidr}" is not an address nor a range such as 192.0.2.0/24.`;
+export function checkRule(input: AccessRuleInput): CheckedRule | string {
+  const { kind, note = '', expiresAt = null } = input;
+  const { limitScope = kind === 'token' ? 'rule' : 'address' } = input;
+  const isEveryone = kind === 'everyone';
+  const label = isEveryone ? EVERYONE : (input.label ?? '').trim();
+  if (label === '') {
+    return `${CARRIERS[kind]} needs a label saying whose it is.`;
   }
-  const label = input.label.trim();
-  if (label === '') return 'A range needs a label saying whose it is.';
-  let limit: RateLimit | null = null;
-  if (input.policy === 'limit') {
-    if (input.limit === undefined || input.limit === null) {
-      return 'A limited range needs its number of requests and its window.';
-    }
-    const problem = limitProblem(input.limit);
-    if (problem !== undefined) return problem;
-    limit = { ...input.limit };
+  const addresses = checkAddresses(isEveryone ? [] : (input.addresses ?? []));
+  if (typeof addresses === 'string') return addresses;
+  if (kind === 'addresses' && addresses.length === 0) {
+    return 'A rule of addresses needs a range or a host name.';
+  }
+  const routes = checkRoutes(input.routes);
+  if (typeof routes === 'string') return routes;
+  if (routes.length === 0) {
+    return `${CARRIERS[kind]} covers at least one route.`;
+  }
+  if (isEveryone && routes[0]?.route !== null) {
+    return 'The rule of everyone covers every route.';
   }
   return {
-    parsed,
+    kind,
     label,
-    policy: input.policy,
-    limit,
-    note: (input.note ?? '').trim(),
-    expiresAt: input.expiresAt ?? null,
+    addresses,
+    routes,
+    limitScope: isEveryone ? 'address' : limitScope,
+    note: note.trim(),
+    expiresAt: isEveryone ? null : expiresAt,
   };
 }
 
 /**
- * Read the settings an operator wrote.
+ * Read the text an operator wrote for a refused client.
  * @param input - what the operator wrote
- * @param input.mode - who is served when no range says
- * @param input.defaultLimit - the limit of each address no range names
- * @returns the settings, or the sentence that says what is wrong with them
+ * @returns the text; null for a blank one
  */
-export function checkSettings(input: {
-  mode: AccessMode;
-  defaultLimit?: RateLimit | null;
-}): { mode: AccessMode; defaultLimit: RateLimit | null } | string {
-  const defaultLimit = input.defaultLimit ?? null;
-  if (defaultLimit !== null) {
-    const problem = limitProblem(defaultLimit);
-    if (problem !== undefined) return problem;
+export function checkRefusalMessage(input: AccessSettingsInput): string | null {
+  const message = (input.refusalMessage ?? '').trim();
+  return message === '' ? null : message;
+}
+
+function checkAddresses(addresses: readonly string[]): string[] | string {
+  const checked = new Set<string>();
+  for (const text of addresses) {
+    const address = parseRange(text)?.cidr ?? parseHostName(text);
+    if (address === undefined) {
+      return `"${text}" is not an address, a range such as 192.0.2.0/24, nor a host name.`;
+    }
+    checked.add(address);
   }
-  return {
-    mode: input.mode,
-    defaultLimit:
-      defaultLimit === null ? null : { ...defaultLimit, scope: 'address' },
-  };
+  return [...checked];
 }
 
 /**
- * What is wrong with a limit.
- * @param limit - the limit
- * @returns the sentence, or undefined when it is right
+ * Read what a rule allows on each route: each route once, the one for every
+ * other route first.
+ * @param routes - what the operator wrote
+ * @returns them, or the sentence that says what is wrong with them
  */
-function limitProblem(limit: RateLimit): string | undefined {
-  if (!Number.isInteger(limit.requests) || limit.requests < 1) {
-    return 'A limit counts at least one request.';
+function checkRoutes(routes: readonly RouteRuleInput[]): RouteRule[] | string {
+  const checked = new Map<string | null, RouteRule>();
+  for (const { route, policy, limits = [] } of routes) {
+    const name = route ?? 'every route';
+    if (checked.has(route)) return `${name} is there twice.`;
+    const settled = checkLimits(policy, limits, name);
+    if (typeof settled === 'string') return settled;
+    checked.set(route, { route, policy, limits: settled });
   }
-  if (
-    !Number.isInteger(limit.windowMs) ||
-    limit.windowMs < 1000 ||
-    limit.windowMs > MAX_WINDOW_MS
-  ) {
-    return 'A limit window lasts from one second to one day.';
+  return [...checked.values()].toSorted((a, b) =>
+    (a.route ?? '').localeCompare(b.route ?? ''),
+  );
+}
+
+/**
+ * Read the limits of a route: each one right, and one at most for each
+ * window. They are kept for the `limit` policy alone, and required by it.
+ * @param policy - the policy of the route
+ * @param limits - what the operator wrote
+ * @param route - what the route is called, for the sentences
+ * @returns the limits, the shortest window first, or the sentence that says what is wrong with them
+ */
+function checkLimits(
+  policy: AccessPolicy,
+  limits: readonly RateLimit[],
+  route: string,
+): RateLimit[] | string {
+  if (policy !== 'limit') return [];
+  if (limits.length === 0) return `${route} is limited, but has no limit.`;
+  const checked = new Map<number, RateLimit>();
+  for (const { requests, windowMs } of limits) {
+    if (!Number.isInteger(requests) || requests < 1) {
+      return 'A limit counts at least one request.';
+    }
+    if (
+      !Number.isInteger(windowMs) ||
+      windowMs < 1000 ||
+      windowMs > MAX_WINDOW_MS
+    ) {
+      return 'A limit window lasts from one second to 31 days.';
+    }
+    if (checked.has(windowMs)) return 'Two limits have the same window.';
+    checked.set(windowMs, { requests, windowMs });
   }
-  return undefined;
+  return [...checked.values()].toSorted((a, b) => a.windowMs - b.windowMs);
 }

@@ -51,11 +51,25 @@ the monitor's routes with the accounts.
   request by the hour and by address as it is written, so the statistics never
   read the requests themselves. Requests are kept thirty days, at most a
   million; their counts four hundred days.
-- **Ranges of addresses have rules**: allowed, limited (so many requests per
-  window, per address or for the whole range) or blocked, until a date or for
-  good. The most specific range decides; an address no range names follows the
-  settings: served, with or without a default limit, or refused when only
-  listed ranges are served. A range's statistics are its addresses'.
+- **One rule says who, on which routes, and how many requests.** Who is
+  everyone, the addresses of a list, or the holder of a token. On each route,
+  or on every one it does not name, the rule allows everything, a number of
+  requests or nothing. A limit is a number of requests in a window, from a
+  second to 31 days, and several hold at once: 5 in 5 minutes and 20 a day.
+- **The first rule that covers the route decides alone**: the token's, then the
+  one naming the address, the most specific range first, then everyone's. A
+  token may be held to some addresses, and one that is unknown, has ended or
+  comes from another address is refused.
+- **Each route is counted alone**, for each address or for all the rule names
+  together. An IPv6 client is counted by its /64.
+- **A list holds ranges and host names.** A host name is looked up every five
+  minutes, so its rule follows a machine whose address changes; its last
+  addresses stay when a lookup fails.
+- **A token is shown once.** Its holder sends it as
+  `Authorization: Bearer <token>`; only its hash is kept.
+- **A refusal says why and where to ask for more.** The host gives the text and
+  the operator can write another. Every refusal is counted by reason and by
+  address, so an address that insists is found and given a rule.
 
 ## Backend
 
@@ -181,13 +195,37 @@ import {
   recordRequests,
 } from 'service-monitor-backend';
 
-// In the scope of the public routes: refuse or limit by address, then keep
-// every request with what answered it.
+// In the scope of the public routes, before they are declared: judge every
+// request by its token or its address, then keep it with what answered it.
 await fastify.register(async (scope) => {
   guardAccess(scope, {
     store,
     // Served whatever the rules say, still counted.
     exempt: (request) => accounts.signedIn(request) !== undefined,
+    // Told to a refused client after the reason, until the operator writes another.
+    refusalMessage: 'For more requests, write to https://example.org/contact',
+    // Written once; the operator then changes them as any other rule.
+    initialRules: [
+      {
+        kind: 'everyone',
+        routes: [
+          {
+            route: null,
+            policy: 'limit',
+            limits: [
+              { requests: 5, windowMs: 300_000 },
+              { requests: 20, windowMs: 86_400_000 },
+            ],
+          },
+        ],
+      },
+      {
+        kind: 'addresses',
+        label: 'Lab',
+        addresses: ['192.0.2.0/24', 'lab.example.org'],
+        routes: [{ route: null, policy: 'allow' }],
+      },
+    ],
   });
   recordRequests(scope, { store });
   scope.get('/predict', async (request) => {
@@ -197,21 +235,36 @@ await fastify.register(async (scope) => {
 });
 ```
 
-A blocked address gets 403 and one over its limit 429 with `retry-after`,
-each with a sentence saying why. The plugin answers the statistics and changes
-the rules; `accessChangeConfig` and `accessChanger` work as `jobRequestConfig`
-and `jobRequester` do, and `requestRetention` sets how long requests are kept.
+A refused client gets `{ statusCode, error, message, refusal }`: why in one
+sentence then the refusal text, and the reason as a word.
 
-| Route                              | Answers                                                                                                      |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `GET /requests`                    | a page of requests, the newest first; `address`, `route`, `source`, `access`, `failed`, `before`, `limit`    |
-| `GET /requests/stats`              | the requests of a period by source, by access and by route, by the hour up to a week; `rangeId` or `address` |
-| `GET /requests/addresses`          | the busiest addresses of a period, with the range each falls in                                              |
-| `GET /access`                      | the settings and every range, with its requests over the period                                              |
-| `GET /access/decision`             | what the rules say of `address`, and why                                                                     |
-| `POST /access/ranges`              | add a range: 201, 400 with the reason, 409 when its addresses already have a rule                            |
-| `PUT`, `DELETE /access/ranges/:id` | change or remove a range                                                                                     |
-| `PUT /access/settings`             | the rule for the addresses no range names                                                                    |
+| `refusal`      | Status                  | Why                                                                  |
+| -------------- | ----------------------- | -------------------------------------------------------------------- |
+| `blocked`      | 403                     | the rule naming its address refuses the route                        |
+| `unlisted`     | 403                     | no rule names it, and everyone's refuses the route                   |
+| `tokenRefused` | 401                     | its token is unknown, has ended, or is for other addresses or routes |
+| `limit`        | 429, with `retry-after` | it used one of its limits up                                         |
+
+A caller held to limits reads what is left in `x-ratelimit-limit`,
+`x-ratelimit-remaining` and `x-ratelimit-reset`. For a page of another site to
+read them, list them in the `exposedHeaders` of the host's CORS. The processes
+sharing a store add up what they served, and a restart forgets nothing.
+
+The plugin answers the statistics and changes the rules; `accessChangeConfig`
+and `accessChanger` work as `jobRequestConfig` and `jobRequester` do, and
+`requestRetention` sets how long requests are kept.
+
+| Route                             | Answers                                                                                                                                          |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /requests`                   | a page of requests, the newest first; `address`, `ruleId`, `route`, `source`, `access`, `failed`, `before`, `limit`                              |
+| `GET /requests/stats`             | the requests of a period by source, by access and by route, by the hour up to a week; `ruleId` or `address`                                      |
+| `GET /requests/addresses`         | the busiest addresses of a period, with the rule that decided each                                                                               |
+| `GET /requests/refused`           | the requests refused over a period by reason, and the addresses refused the most; `address`, `limit`                                             |
+| `GET /access`                     | the routes, the host names and every rule, with its requests over the period and what is used of its limits                                      |
+| `GET /access/decision`            | what the rules say of `address` on each route, what it used of its limits, and why                                                               |
+| `POST /access/rules`              | add a rule: 201, with the token of a token's rule, the only time it is answered; 400 with the reason, 409 when its addresses already have a rule |
+| `PUT`, `DELETE /access/rules/:id` | change or remove a rule; everyone's is only changed                                                                                              |
+| `PUT /access/settings`            | the text a refused client is told                                                                                                                |
 
 ## Frontend
 
@@ -237,10 +290,11 @@ when it runs, how its last run went and when it runs next, or what it is doing
 now; with `canStartJobs`, a button runs it now, asking first for a job that
 says what it costs. The Requests tab charts the requests of a period by
 source, access or route, totals each route, and lists the latest requests,
-filtered by address, source, access or failure. The Access tab holds the
-settings, the ranges with their requests (a click charts one), the busiest
-addresses, and a check of what the rules say of one address; with
-`canManageAccess`, ranges are added, changed and removed there.
+filtered by address, rule, source, access or failure. The Access tab lists
+every rule, a row for each route it names and a column for each window, with
+its requests (a click charts them); then what the rules say of one address, the
+refused addresses by reason, the busiest addresses, and the text a refused
+client reads. With `canManageAccess`, all of it is changed there.
 `<LogsViewer>`, `<ProcessesTable>`, `<JobsTable>`, `<HostPanel>`,
 `<HealthChecks>`, `<RequestsPanel>` and `<AccessPanel>` are its parts, for a
 host whose page holds more. The panels are styled with

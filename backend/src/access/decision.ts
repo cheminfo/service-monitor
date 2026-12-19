@@ -1,110 +1,124 @@
-import type {
-  AccessDecision,
-  AccessRange,
-  AccessSettings,
-  RateLimit,
-} from '../types.ts';
+import type { AccessDecision, AccessRule, RefusalReason } from '../types.ts';
+
+import { parseAddress } from './addressRange.ts';
+import type { RuleSet } from './ruleSet.ts';
+import { hasEnded, routeRuleOf } from './ruleSet.ts';
+import { spellLimits } from './spellLimits.ts';
 
 /**
- * What the rules say of an address, given the range it falls in most
- * specifically.
+ * What a request asks.
+ */
+export interface AccessQuestion {
+  /**
+   * The client's address.
+   */
+  address: string;
+  /**
+   * The route as declared.
+   * @default undefined — none in particular
+   */
+  route?: string;
+  /**
+   * The hash of the token it carries, from `hashToken`.
+   * @default undefined — it carries none
+   */
+  tokenHash?: string;
+}
+
+/**
+ * What the rules say of a request: the first rule that covers its route
+ * decides.
  *
- * - A range's policy decides for its addresses.
- * - With no range, the `listed` mode refuses the address; the `open` mode
- *   serves it, held to the default limit when one is set.
- * @param address - the address, as the rules read it
- * @param range - the most specific range that has not expired, or null
- * @param settings - the rule for the addresses no range names
+ * - Its token's. A token that is not known, has ended, or is for other
+ *   addresses is refused, whatever the address may do without it.
+ * - The rules naming its address, the most specific range first.
+ * - Everyone's.
+ * @param rules - the rules
+ * @param question - the request
+ * @param now - the current instant, in unix milliseconds
  * @returns the decision
  */
 export function decisionFor(
-  address: string,
-  range: AccessRange | null,
-  settings: AccessSettings,
+  rules: RuleSet,
+  question: AccessQuestion,
+  now: number,
 ): AccessDecision {
-  if (range !== null) {
-    const name = `${range.cidr} (${range.label})`;
-    if (range.policy === 'block') {
-      return {
-        address,
-        range,
-        verdict: 'block',
-        limit: null,
-        reason: `${name} is blocked.`,
-      };
+  const { address, route = null, tokenHash } = question;
+  const parsed = parseAddress(address);
+  const about = { address: parsed?.toString() ?? address, route };
+  if (tokenHash !== undefined) {
+    const rule = rules.tokens.get(tokenHash) ?? null;
+    const name = `The token "${rule?.label}"`;
+    let problem: string | undefined;
+    if (rule === null) {
+      problem = 'This token is not known.';
+    } else if (hasEnded(rule, now)) {
+      problem = `${name} has ended.`;
+    } else if (!rules.takesFrom(rule, parsed)) {
+      problem = `${name} is not for ${about.address}.`;
     }
-    if (range.policy === 'limit' && range.limit !== null) {
-      return {
-        address,
-        range,
-        verdict: 'limit',
-        limit: range.limit,
-        reason: `${name} is held to ${spellLimit(range.limit)}.`,
-      };
+    if (rule === null || problem !== undefined) {
+      return refused(about, rule, 'tokenRefused', problem ?? '');
     }
-    return {
-      address,
-      range,
-      verdict: 'allow',
-      limit: null,
-      reason: `${name} is served without limit.`,
-    };
+    const decision = decisionOf(about, rule);
+    if (decision !== undefined) return decision;
   }
-  if (settings.mode === 'listed') {
-    return {
-      address,
-      range,
-      verdict: 'block',
-      limit: null,
-      reason: 'No range lists this address, and only listed ranges are served.',
-    };
+  for (const rule of rules.namedBy(parsed, now)) {
+    const decision = decisionOf(about, rule);
+    if (decision !== undefined) return decision;
   }
-  if (settings.defaultLimit !== null) {
-    return {
-      address,
-      range,
-      verdict: 'limit',
-      limit: settings.defaultLimit,
-      reason: `No range names this address, so it is held to the default ${spellLimit(settings.defaultLimit)}.`,
-    };
+  const decision = decisionOf(about, rules.everyone);
+  if (decision === undefined) throw new Error('everyone has a rule everywhere');
+  return decision;
+}
+
+type About = Pick<AccessDecision, 'address' | 'route'>;
+
+const REFUSALS: Readonly<Record<AccessRule['kind'], RefusalReason>> = {
+  everyone: 'unlisted',
+  addresses: 'blocked',
+  token: 'tokenRefused',
+};
+
+/**
+ * What one rule says of a request.
+ * @param about - what is asked
+ * @param rule - the rule
+ * @returns the decision; undefined when the rule does not cover the route
+ */
+function decisionOf(
+  about: About,
+  rule: AccessRule,
+): AccessDecision | undefined {
+  const said = routeRuleOf(rule, about.route);
+  if (said === undefined) return undefined;
+  const name = {
+    everyone: 'No rule names this address: everyone',
+    addresses: `"${rule.label}"`,
+    token: `The token "${rule.label}"`,
+  }[rule.kind];
+  if (said.policy === 'block') {
+    return refused(about, rule, REFUSALS[rule.kind], `${name} is refused.`);
   }
+  const isLimited = said.policy === 'limit';
+  const scope = rule.limitScope === 'address' ? 'each address' : 'all together';
   return {
-    address,
-    range,
-    verdict: 'allow',
-    limit: null,
-    reason: 'No range names this address, and every address is served.',
+    ...about,
+    rule,
+    verdict: said.policy,
+    limits: said.limits,
+    refusal: null,
+    reason: isLimited
+      ? `${name} is held to ${spellLimits(said.limits)}, ${scope}.`
+      : `${name} is served without limit.`,
   };
 }
 
-/**
- * A limit in words: `100 requests per minute, for each address`.
- * @param limit - the limit
- * @returns the words
- */
-export function spellLimit(limit: RateLimit): string {
-  const requests = `${limit.requests} request${limit.requests === 1 ? '' : 's'}`;
-  const who = limit.scope === 'range' ? 'for the whole range' : 'per address';
-  return `${requests} every ${spellWindow(limit.windowMs)}, ${who}`;
-}
-
-/**
- * A window in words: `minute`, `10 minutes`, `90 seconds`.
- * @param windowMs - the window, in milliseconds
- * @returns the words
- */
-export function spellWindow(windowMs: number): string {
-  const units: Array<[number, string]> = [
-    [86_400_000, 'day'],
-    [3_600_000, 'hour'],
-    [60_000, 'minute'],
-    [1000, 'second'],
-  ];
-  for (const [size, name] of units) {
-    if (windowMs % size === 0) {
-      const count = windowMs / size;
-      return count === 1 ? name : `${count} ${name}s`;
-    }
-  }
-  return `${windowMs} ms`;
+function refused(
+  about: About,
+  rule: AccessRule | null,
+  refusal: RefusalReason,
+  reason: string,
+): AccessDecision {
+  return { ...about, rule, verdict: 'block', limits: [], refusal, reason };
 }

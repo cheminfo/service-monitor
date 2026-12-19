@@ -98,11 +98,8 @@ export function foldStats(
   rows: Iterable<StatsRow>,
 ): RequestStatsResponse {
   const size = period.bucket === 'hour' ? HOUR : DAY;
-  const slotCount = Math.round((period.to - period.from) / size);
-  const slots = new Array<number>(slotCount);
-  for (let index = 0; index < slotCount; index++) {
-    slots[index] = period.from + index * size;
-  }
+  const slots = slotsOf(period);
+  const slotCount = slots.length;
   const totals = emptyCounts();
   const bySource = new Map<string, RequestGroup>();
   const byAccess = new Map<string, RequestGroup>();
@@ -127,6 +124,21 @@ export function foldStats(
     byAccess: ordered(byAccess),
     byRoute: ordered(byRoute),
   };
+}
+
+/**
+ * The start of each slot of a period.
+ * @param period - the period, from `statsPeriod`
+ * @returns them, in unix milliseconds
+ */
+export function slotsOf(period: StatsPeriod): number[] {
+  const size = period.bucket === 'hour' ? HOUR : DAY;
+  const slotCount = Math.round((period.to - period.from) / size);
+  const slots = new Array<number>(slotCount);
+  for (let index = 0; index < slotCount; index++) {
+    slots[index] = period.from + index * size;
+  }
+  return slots;
 }
 
 /**

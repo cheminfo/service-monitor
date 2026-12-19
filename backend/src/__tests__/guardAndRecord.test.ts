@@ -1,80 +1,38 @@
-import { tmpdir } from 'node:os';
+import { expect, test } from 'vitest';
 
-import Fastify from 'fastify';
-import { expect, onTestFinished, test } from 'vitest';
-
-import { checkRange } from '../access/accessInput.ts';
-import { guardAccess } from '../access/guardAccess.ts';
-import { serviceMonitorPlugin } from '../plugin.ts';
-import { recordRequests } from '../requests/recordRequests.ts';
-import { annotateRequest } from '../requests/requestState.ts';
-import type { MonitorStore } from '../store/MonitorStore.ts';
-import type { AccessRangeInput, AccessRangesResponse } from '../types.ts';
+import type { AccessResponse, AddressCheckResponse } from '../types.ts';
 
 import { openStore } from './fixtures.ts';
+import {
+  addRule,
+  everywhere,
+  from,
+  on,
+  ruleEveryone,
+  serve,
+} from './guardedServer.ts';
 
-/**
- * A ready instance whose `/api` routes are guarded and recorded, beside the
- * monitor's routes; closed when the calling test finishes.
- * @param store - the store
- * @returns the instance
- */
-async function serve(store: MonitorStore) {
-  const fastify = Fastify({ trustProxy: true });
-  onTestFinished(() => fastify.close());
-  await fastify.register(serviceMonitorPlugin, {
-    prefix: '/v1/monitor',
-    store,
-    dataDirectory: tmpdir(),
-    accessChanger: () => 'alice',
-  });
-  await fastify.register(
-    async (scope) => {
-      recordRequests(scope, { store, flushMs: 10 });
-      await guardAccess(scope, {
-        store,
-        exempt: (request) => request.headers['x-operator'] === 'yes',
-      });
-      scope.get('/items/:id', async (request) => {
-        annotateRequest(request, { source: 'cache' });
-        annotateRequest(request, { detail: { took: 3 } });
-        return { ok: true };
-      });
-    },
-    { prefix: '/api' },
-  );
-  await fastify.ready();
-  return fastify;
-}
-
-function addRange(store: MonitorStore, input: AccessRangeInput) {
-  const checked = checkRange(input);
-  if (typeof checked === 'string') throw new Error(checked);
-  return store.access.write(checked, null, Date.now());
-}
-
-const from = (address: string, headers: Record<string, string> = {}) => ({
-  method: 'GET' as const,
-  url: '/api/items/7?full=1',
-  headers: { 'x-forwarded-for': address, ...headers },
-});
+const MINUTE = 60_000;
+const ITEMS = '/api/items/:id';
+const HEAVY = '/api/heavy';
 
 test('a blocked range is refused, a limited one past its limit', async () => {
   const store = await openStore();
-  addRange(store, { cidr: '192.0.2.0/24', label: 'Scanner', policy: 'block' });
-  addRange(store, {
-    cidr: '198.51.100.0/24',
-    label: 'Lab',
-    policy: 'limit',
-    limit: { requests: 2, windowMs: 60_000, scope: 'range' },
-  });
+  addRule(store, 'Scanner', ['192.0.2.0/24'], 'block');
+  addRule(
+    store,
+    'Lab',
+    ['198.51.100.0/24'],
+    everywhere([{ requests: 2, windowMs: MINUTE }]),
+    { limitScope: 'rule' },
+  );
   const fastify = await serve(store);
 
   const blocked = await fastify.inject(from('192.0.2.7'));
 
   expect(blocked.statusCode).toBe(403);
   expect(blocked.json<{ message: string }>().message).toBe(
-    'Requests from 192.0.2.7 are refused: 192.0.2.0/24 (Scanner) is blocked. Ask the operator of this service for access.',
+    'Requests from 192.0.2.7 to /api/items/:id are refused. To use this service more, ask its operator.',
   );
 
   const statuses: number[] = [];
@@ -90,7 +48,7 @@ test('a blocked range is refused, a limited one past its limit', async () => {
 
   expect(limited.headers['retry-after']).toBe('60');
   expect(limited.json<{ message: string }>().message).toBe(
-    '198.51.100.4 sent more than 2 requests every minute, for the whole range, so this request was not answered. Try again in 60 s.',
+    'The network of 198.51.100.4 sent more than 2 requests every minute to /api/items/:id, so this request was not answered. Try again in 60 s. To use this service more, ask its operator.',
   );
 
   const operator = await fastify.inject(
@@ -100,9 +58,40 @@ test('a blocked range is refused, a limited one past its limit', async () => {
   expect(operator.statusCode).toBe(200);
 });
 
-test('every request is recorded with its range, its access and its source', async () => {
+test('each route has its own limits, and is counted alone', async () => {
   const store = await openStore();
-  addRange(store, { cidr: '192.0.2.0/24', label: 'Scanner', policy: 'block' });
+  ruleEveryone(store, [
+    on(null, [{ requests: 2, windowMs: 5 * MINUTE }]),
+    on(HEAVY, [{ requests: 1, windowMs: 5 * MINUTE }]),
+  ]);
+  const fastify = await serve(store);
+  const status = async (url?: string) => {
+    const response = await fastify.inject(from('203.0.113.5', {}, url));
+    return response.statusCode;
+  };
+
+  await expect(status(HEAVY)).resolves.toBe(200);
+  await expect(status(HEAVY)).resolves.toBe(429);
+  await expect(status()).resolves.toBe(200);
+  await expect(status()).resolves.toBe(200);
+  await expect(status()).resolves.toBe(429);
+
+  const answer = await fastify.inject(
+    '/v1/monitor/access/decision?address=::ffff:203.0.113.5',
+  );
+  const { address, routes } = answer.json<AddressCheckResponse>();
+
+  expect(address).toBe('203.0.113.5');
+  expect(routes).toMatchObject([
+    { route: HEAVY, verdict: 'limit', usage: [{ requests: 1, used: 1 }] },
+    { route: ITEMS, verdict: 'limit', usage: [{ requests: 2, used: 2 }] },
+  ]);
+});
+
+test('every request is recorded with its rule, its access and its source', async () => {
+  const store = await openStore();
+  const everyone = store.access.rules.list()[0]?.id;
+  const scanner = addRule(store, 'Scanner', ['192.0.2.0/24'], 'block');
   const fastify = await serve(store);
   await fastify.inject(from('203.0.113.5', { 'user-agent': 'curl/8.0' }));
   await fastify.inject(from('192.0.2.9'));
@@ -113,12 +102,13 @@ test('every request is recorded with its range, its access and its source', asyn
   expect(requests).toHaveLength(2);
   expect(requests[0]).toMatchObject({
     id: 2,
-    route: '/api/items/:id',
+    route: ITEMS,
     path: '/api/items/7',
     status: 403,
     address: '192.0.2.9',
-    rangeId: 1,
+    ruleId: scanner.id,
     access: 'blocked',
+    refusal: 'blocked',
     source: null,
     detail: null,
   });
@@ -127,8 +117,9 @@ test('every request is recorded with its range, its access and its source', asyn
     method: 'GET',
     status: 200,
     address: '203.0.113.5',
-    rangeId: null,
+    ruleId: everyone,
     access: 'allowed',
+    refusal: null,
     source: 'cache',
     detail: { took: 3 },
     userAgent: 'curl/8.0',
@@ -138,40 +129,48 @@ test('every request is recorded with its range, its access and its source', asyn
 test('the monitor routes read the requests and change the rules', async () => {
   const store = await openStore();
   const fastify = await serve(store);
+  const url = '/v1/monitor/access/rules';
+  const post = (payload: object) =>
+    fastify.inject({ method: 'POST', url, payload });
+  const partner = {
+    kind: 'addresses',
+    label: 'Partner',
+    addresses: ['203.0.113.9/24'],
+    routes: everywhere('allow'),
+  };
 
-  const created = await fastify.inject({
-    method: 'POST',
-    url: '/v1/monitor/access/ranges',
-    payload: { cidr: '203.0.113.9/24', label: 'Partner', policy: 'allow' },
-  });
+  const created = await post(partner);
 
   expect(created.statusCode).toBe(201);
   expect(created.json()).toMatchObject({
-    id: 1,
-    cidr: '203.0.113.0/24',
+    id: 2,
+    addresses: ['203.0.113.0/24'],
     changedBy: 'alice',
   });
+  expect(created.json()).not.toHaveProperty('token');
 
-  const duplicate = await fastify.inject({
-    method: 'POST',
-    url: '/v1/monitor/access/ranges',
-    payload: { cidr: '203.0.113.0/24', label: 'Again', policy: 'block' },
-  });
+  const duplicate = await post({ ...partner, label: 'Again' });
+  const secondEveryone = await post({ ...partner, kind: 'everyone' });
+  const wrong = await post({ ...partner, addresses: ['300.1.2.3'] });
 
   expect(duplicate.statusCode).toBe(409);
+  expect(secondEveryone.statusCode).toBe(409);
+  expect(wrong.statusCode).toBe(400);
 
   await fastify.inject(from('203.0.113.5'));
   await fastify.inject(from('203.0.113.5'));
   await fastify.inject(from('192.0.2.1'));
-  await new Promise((resolve) => {
-    setTimeout(resolve, 50);
-  });
+
+  await expect.poll(() => store.requests.page({}).requests.length).toBe(3);
 
   const accessResponse = await fastify.inject('/v1/monitor/access');
-  const access = accessResponse.json<AccessRangesResponse>();
+  const access = accessResponse.json<AccessResponse>();
 
-  expect(access.settings.mode).toBe('open');
-  expect(access.ranges[0]?.counts).toMatchObject({
+  expect(access.rules[0]).toMatchObject({
+    kind: 'everyone',
+    counts: { requests: 1 },
+  });
+  expect(access.rules[1]?.counts).toMatchObject({
     requests: 2,
     addresses: 1,
     blocked: 0,
@@ -179,45 +178,65 @@ test('the monitor routes read the requests and change the rules', async () => {
 
   const addresses = await fastify.inject('/v1/monitor/requests/addresses');
 
-  expect(
-    addresses
-      .json<{ addresses: Array<{ address: string; rangeId: number | null }> }>()
-      .addresses.map(({ address, rangeId }) => [address, rangeId]),
-  ).toStrictEqual([
-    ['203.0.113.5', 1],
-    ['192.0.2.1', null],
+  expect(addresses.json<{ addresses: unknown[] }>().addresses).toMatchObject([
+    { address: '203.0.113.5', ruleId: 2 },
+    { address: '192.0.2.1', ruleId: null },
   ]);
 
-  const rangeStats = await fastify.inject(
-    '/v1/monitor/requests/stats?rangeId=1',
-  );
-
-  expect(
-    rangeStats.json<{ totals: { requests: number } }>().totals.requests,
-  ).toBe(2);
-
-  const decision = await fastify.inject(
-    '/v1/monitor/access/decision?address=203.0.113.200',
-  );
-
-  expect(decision.json<{ verdict: string }>().verdict).toBe('allow');
-
-  const settings = await fastify.inject({
+  const everyone = await fastify.inject({
     method: 'PUT',
-    url: '/v1/monitor/access/settings',
-    payload: { mode: 'listed' },
+    url: `${url}/1`,
+    payload: { kind: 'everyone', routes: everywhere('block') },
   });
 
-  expect(settings.json()).toMatchObject({ mode: 'listed', changedBy: 'alice' });
+  expect(everyone.json()).toMatchObject({ id: 1, changedBy: 'alice' });
 
-  const removed = await fastify.inject({
-    method: 'DELETE',
-    url: '/v1/monitor/access/ranges/1',
+  const removed = await fastify.inject({ method: 'DELETE', url: `${url}/2` });
+  const kept = await fastify.inject({ method: 'DELETE', url: `${url}/1` });
+  const missing = await fastify.inject({
+    method: 'PUT',
+    url: `${url}/2`,
+    payload: partner,
   });
 
   expect(removed.statusCode).toBe(204);
+  expect(kept.statusCode).toBe(404);
+  expect(missing.statusCode).toBe(404);
 
   const unlisted = await fastify.inject(from('203.0.113.5'));
 
   expect(unlisted.statusCode).toBe(403);
+  expect(unlisted.json<{ message: string }>().message).toBe(
+    '203.0.113.5 may not use /api/items/:id: only the addresses this service knows and the holders of a token may. To use this service more, ask its operator.',
+  );
+});
+
+test('a refused client is told what the operator wrote, else the host', async () => {
+  const store = await openStore();
+  addRule(store, 'Bot', ['192.0.2.0/24'], 'block');
+  const contact = 'Ask for more access: https://www.example.org/contact';
+  const fastify = await serve(store, { refusalMessage: contact });
+  const told = async () => {
+    const response = await fastify.inject(from('192.0.2.1'));
+    return response.json<{ message: string }>().message;
+  };
+
+  await expect(told()).resolves.toBe(
+    `Requests from 192.0.2.1 to /api/items/:id are refused. ${contact}`,
+  );
+
+  const settings = await fastify.inject({
+    method: 'PUT',
+    url: '/v1/monitor/access/settings',
+    payload: { refusalMessage: ' Write to us. ' },
+  });
+
+  expect(settings.json()).toMatchObject({
+    refusalMessage: 'Write to us.',
+    defaultRefusalMessage: contact,
+    changedBy: 'alice',
+  });
+  await expect(told()).resolves.toBe(
+    'Requests from 192.0.2.1 to /api/items/:id are refused. Write to us.',
+  );
 });

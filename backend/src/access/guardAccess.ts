@@ -1,12 +1,18 @@
-import rateLimit from '@fastify/rate-limit';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import type { StoreSource } from '../plugin.ts';
 import { requestState } from '../requests/requestState.ts';
+import type { MonitorStore } from '../store/MonitorStore.ts';
+import { deferredWrite } from '../store/deferredWrite.ts';
 import { storeOpener } from '../store/storeOpener.ts';
-import type { AccessDecision } from '../types.ts';
+import type { AccessRuleInput } from '../types.ts';
 
-import { spellLimit } from './decision.ts';
+import type { UsageOutcome } from './AccessUsage.ts';
+import { DEFAULT_REFUSAL_MESSAGE } from './accessStatements.ts';
+import { hashToken, presentedToken } from './accessToken.ts';
+import { callerOf } from './callerOf.ts';
+import type { RefusalReply } from './refusalReply.ts';
+import { blockedReply, overLimitReply } from './refusalReply.ts';
 
 /**
  * How `guardAccess` judges the requests of a scope.
@@ -23,88 +29,188 @@ export interface AccessGuardOptions {
   match?: (request: FastifyRequest) => boolean;
   /**
    * Whether a request is served whatever the rules say: an operator signed
-   * in, the service calling itself. It is still counted for its range.
+   * in, the service calling itself. It is still counted for its rule.
    * @default undefined — none is
    */
   exempt?: (request: FastifyRequest) => boolean | Promise<boolean>;
+  /**
+   * What a refused client is told after the reason, such as where to ask for
+   * more access, until the operator writes another text.
+   * @default 'To use this service more, ask its operator.'
+   */
+  refusalMessage?: string;
+  /**
+   * The rules the service starts with, for everyone or for addresses. They
+   * are written once, and never over the rules of an operator, who then
+   * changes them as any other.
+   * @default [] — everyone is served without limit
+   */
+  initialRules?: readonly AccessRuleInput[];
 }
 
-const decisions = new WeakMap<FastifyRequest, AccessDecision>();
+/**
+ * How long the usage of the limits waits to be written, in milliseconds.
+ */
+const FLUSH_MS = 1000;
 
 /**
- * Judge every request of a scope by the address rules of the monitor store,
+ * How often the host names of the rules are looked up again, in milliseconds.
+ */
+const LOOKUP_MS = 5 * 60_000;
+
+/**
+ * Judge every request of a scope by the access rules of the monitor store,
  * before it is answered.
  *
- * - A blocked address is answered 403, with the reason.
- * - A limited one is answered 429 once past its limit, with `retry-after`.
- * - Each request remembers its range and what became of it, for
+ * - A token, sent as `Authorization: Bearer <token>`, is judged by its own
+ *   rule; any other request by its address, then by everyone's rule.
+ * - A blocked address is answered 403, a token refused 401, and a caller past
+ *   a limit 429 with `retry-after`.
+ * - A caller held to limits is told what is left, in `x-ratelimit-limit`,
+ *   `x-ratelimit-remaining` and `x-ratelimit-reset`.
+ * - Each request remembers its rule and what became of it, for
  *   `recordRequests`.
+ * - The routes are declared to the store as the server starts, so the
+ *   operator sets the limits of each.
+ * - The host names of the rules are looked up every five minutes.
  *
  * Call it in the scope of the routes it guards, before they are registered.
  * @param fastify - the scope
  * @param options - the store, and the requests judged
  */
-export async function guardAccess(
+export function guardAccess(
   fastify: FastifyInstance,
   options: AccessGuardOptions,
-): Promise<void> {
-  const { match, exempt } = options;
+): void {
+  const { match, exempt, initialRules = [] } = options;
+  const { refusalMessage = DEFAULT_REFUSAL_MESSAGE } = options;
   const store = storeOpener(options.store);
-  await fastify.register(rateLimit, { global: false });
-  const overLimit = fastify.createRateLimit({
-    keyGenerator: (request) => limitKey(decisions.get(request)),
-    max: (request) => decisions.get(request)?.limit?.requests ?? 1,
-    timeWindow: (request) => decisions.get(request)?.limit?.windowMs ?? 1000,
+  const routes = new Set<string>();
+
+  fastify.addHook('onRoute', (route) => {
+    routes.add(route.url);
   });
+
+  fastify.addHook('onReady', async () => {
+    const { access } = await store();
+    access.declareRoutes(routes);
+    access.declareRefusalMessage(refusalMessage);
+    access.rules.seed(initialRules, Date.now());
+  });
+
+  scheduleLookups(fastify, store);
+
+  const scheduleFlush = deferredWrite(
+    fastify,
+    async () => {
+      try {
+        const { access } = await store();
+        access.usage.flush(Date.now());
+      } catch (error: unknown) {
+        fastify.log.warn(
+          { err: error },
+          'the usage of the limits was not written; the next request tries again',
+        );
+      }
+    },
+    FLUSH_MS,
+  );
 
   fastify.addHook(
     'onRequest',
     async (request: FastifyRequest, reply: FastifyReply) => {
       if (match !== undefined && !match(request)) return;
       const state = requestState(request);
-      const opened = await store();
-      const decision = opened.access.decide(request.ip, state.at);
-      state.rangeId = decision.range?.id ?? null;
+      const { access } = await store();
+      const route = request.routeOptions.url;
+      const token = presentedToken(request);
+      const decision = access.decide(
+        {
+          address: request.ip,
+          route,
+          tokenHash: token === undefined ? undefined : await hashToken(token),
+        },
+        state.at,
+      );
+      const { address, rule, verdict, limits } = decision;
+      state.ruleId = rule?.id ?? null;
       if (exempt !== undefined && (await exempt(request))) return;
 
-      if (decision.verdict === 'block') {
-        state.access = 'blocked';
-        return reply.code(403).send({
-          statusCode: 403,
-          error: 'Forbidden',
-          message: `Requests from ${decision.address} are refused: ${decision.reason} Ask the operator of this service for access.`,
-        });
+      const refuse = (refusal: RefusalReply) => {
+        state.access = refusal.statusCode === 429 ? 'limited' : 'blocked';
+        state.refusal = refusal.body.refusal;
+        return reply
+          .code(refusal.statusCode)
+          .headers(refusal.headers)
+          .send(refusal.body);
+      };
+      const text = () => access.refusalMessage(state.at);
+      if (rule === null || verdict === 'block') {
+        return refuse(blockedReply(decision, text()));
       }
-      if (decision.verdict !== 'limit' || decision.limit === null) return;
-      decisions.set(request, decision);
-      const outcome = await overLimit(request);
-      if (outcome.isAllowed || !outcome.isExceeded) return;
-      state.access = 'limited';
-      const seconds = outcome.ttlInSeconds;
-      return reply
-        .code(429)
-        .header('retry-after', String(seconds))
-        .send({
-          statusCode: 429,
-          error: 'Too Many Requests',
-          message: `${decision.address} sent more than ${spellLimit(decision.limit)}, so this request was not answered. Try again in ${seconds} s.`,
-        });
+      if (verdict === 'allow') return;
+      const caller = callerOf(rule, address, route ?? null);
+      const outcome = access.usage.take(caller, limits, state.at);
+      if (!outcome.allowed) {
+        const waitMs = outcome.endsAt - state.at;
+        return refuse(overLimitReply(decision, outcome.limit, waitMs, text()));
+      }
+      scheduleFlush();
+      reply.headers(limitHeaders(outcome, state.at));
     },
   );
 }
 
 /**
- * Whose requests a limit counts together, and under which limit: a changed
- * limit starts counting afresh.
- * @param decision - the decision of the request
- * @returns the key
+ * Look up the host names of the rules once the server is ready, then every
+ * five minutes while it runs.
+ * @param fastify - the scope
+ * @param store - opens the store
  */
-function limitKey(decision: AccessDecision | undefined): string {
-  if (decision?.limit === undefined || decision.limit === null) return '';
-  const { requests, windowMs, scope } = decision.limit;
-  const who =
-    scope === 'range' && decision.range !== null
-      ? `range:${decision.range.id}`
-      : `address:${decision.address}`;
-  return `${who}:${requests}/${windowMs}`;
+function scheduleLookups(
+  fastify: FastifyInstance,
+  store: () => Promise<MonitorStore>,
+): void {
+  let timer: NodeJS.Timeout | undefined;
+  let running: Promise<void> | undefined;
+  const refresh = () => {
+    running ??= (async () => {
+      try {
+        const { access } = await store();
+        await access.hosts.refresh();
+      } catch (error: unknown) {
+        fastify.log.warn(
+          { err: error },
+          'the host names of the access rules were not looked up; the next round tries again',
+        );
+      }
+    })().finally(() => {
+      running = undefined;
+    });
+  };
+  fastify.addHook('onReady', async () => {
+    refresh();
+    timer = setInterval(refresh, LOOKUP_MS).unref();
+  });
+  fastify.addHook('onClose', async () => {
+    clearInterval(timer);
+    await running;
+  });
+}
+
+/**
+ * What a caller is told of the limit closest to its end.
+ * @param outcome - the request, served
+ * @param now - the current instant, in unix milliseconds
+ * @returns the headers
+ */
+function limitHeaders(
+  outcome: UsageOutcome & { allowed: true },
+  now: number,
+): Record<string, string> {
+  return {
+    'x-ratelimit-limit': String(outcome.limit.requests),
+    'x-ratelimit-remaining': String(outcome.remaining),
+    'x-ratelimit-reset': String(Math.ceil((outcome.endsAt - now) / 1000)),
+  };
 }

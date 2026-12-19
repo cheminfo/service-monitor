@@ -10,6 +10,18 @@
 export type RequestAccess = 'allowed' | 'blocked' | 'limited';
 
 /**
+ * Why a request was refused.
+ *
+ * - `blocked`: the rule naming its address refuses it.
+ * - `unlisted`: no rule names its address, and the route refuses everyone
+ *   else.
+ * - `limit`: its token or its address went past a limit.
+ * - `tokenRefused`: its token is not known, has ended, or is for other
+ *   addresses or routes.
+ */
+export type RefusalReason = 'blocked' | 'unlisted' | 'limit' | 'tokenRefused';
+
+/**
  * One request the service answered.
  */
 export interface RequestEntry {
@@ -40,10 +52,14 @@ export interface RequestEntry {
    */
   address: string;
   /**
-   * The range of addresses whose rule applied, or null.
+   * The access rule that decided on it; null when none did.
    */
-  rangeId: number | null;
+  ruleId: number | null;
   access: RequestAccess;
+  /**
+   * Why it was refused; null when it was served.
+   */
+  refusal: RefusalReason | null;
   /**
    * Where the answer came from, as the service names it: `cache`, `computed`,
    * the remote service it asked. Null when the service does not say.
@@ -136,7 +152,7 @@ export interface RequestStatsResponse {
   byAccess: RequestGroup[];
   /**
    * Every request, by route, without a series. Empty for the statistics of
-   * a range or an address, which are kept by source alone.
+   * a range, an address, whose counts keep no route.
    */
   byRoute: RequestGroup[];
 }
@@ -147,9 +163,10 @@ export interface RequestStatsResponse {
 export interface RequestAddress extends RequestCounts {
   address: string;
   /**
-   * The most specific range it falls in, or null.
+   * The rule naming it the most specifically; null when none but everyone's
+   * does.
    */
-  rangeId: number | null;
+  ruleId: number | null;
   /**
    * The requests refused by a rule.
    */

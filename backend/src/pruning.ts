@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 
-import type { RequestRetention } from './requests/RequestRecords.ts';
+import type { RequestRetention } from './requests/requestRetention.ts';
 import type { MonitorStore } from './store/MonitorStore.ts';
 import type { LogRetention } from './store/retention.ts';
 
@@ -11,8 +11,8 @@ import type { LogRetention } from './store/retention.ts';
 const FIRST_PRUNE_DELAY_MS = 60_000;
 
 /**
- * Delete the lines and the requests past their retention once an hour while
- * the server runs, the first time a minute after it is ready. A pass still
+ * Delete the lines, the requests and the usage past their retention once an
+ * hour while the server runs, the first time a minute after it is ready. A pass still
  * running when the next is due is not doubled, and closing the server waits
  * for it.
  * @param fastify - the instance
@@ -45,6 +45,7 @@ export function schedulePruning(
           Date.now(),
           requestRetention,
         );
+        opened.access.usage.prune(Date.now());
         if (requests > 0) {
           fastify.log.info(`${requests} requests past their retention deleted`);
         }

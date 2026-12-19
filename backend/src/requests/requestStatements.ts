@@ -13,8 +13,9 @@ export interface RequestRow {
   path: string;
   status: number;
   address: string;
-  rangeId: number | null;
+  ruleId: number | null;
   access: string;
+  refusal: string | null;
   /**
    * `''` when the service named no source.
    */
@@ -75,17 +76,35 @@ export interface AddressTotalRow extends CountsRow {
 }
 
 /**
+ * A row of `request_rule_days`, its address left out.
+ */
+export interface RuleDayRow extends CountsRow {
+  day: number;
+  source: string;
+  access: string;
+}
+
+/**
+ * The requests of an address a rule decided over several days, summed.
+ */
+export interface RuleTotalRow extends AddressTotalRow {
+  ruleId: number;
+}
+
+/**
  * The columns of `requests`, in the order `insert` binds them.
  */
 export const REQUEST_COLUMNS = `id, at, durationMs, method, route, path,
-  status, address, rangeId, access, source, detail, userAgent`;
+  status, address, ruleId, access, refusal, source, detail,
+  userAgent`;
 
-const ADDRESS_TOTALS = `SELECT address,
-    sum(requests) AS requests, sum(clientErrors) AS clientErrors,
+const TOTALS = `sum(requests) AS requests, sum(clientErrors) AS clientErrors,
     sum(serverErrors) AS serverErrors, sum(durationMs) AS durationMs,
     sum(CASE WHEN access = 'blocked' THEN requests ELSE 0 END) AS blocked,
     sum(CASE WHEN access = 'limited' THEN requests ELSE 0 END) AS limited,
-    max(lastAt) AS lastAt
+    max(lastAt) AS lastAt`;
+
+const ADDRESS_TOTALS = `SELECT address, ${TOTALS}
   FROM request_address_days WHERE day >= ? AND day < ?
   GROUP BY address`;
 
@@ -100,8 +119,8 @@ export function prepareRequestStatements(database: DatabaseSync) {
   return {
     insert: prepare<never>(
       `INSERT INTO requests (at, durationMs, method, route, path, status,
-         address, rangeId, access, source, detail, userAgent)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         address, ruleId, access, refusal, source, detail, userAgent)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ),
     hours: prepare<HourRow>(
       `SELECT hour, route, source, access, requests, clientErrors,
@@ -117,6 +136,16 @@ export function prepareRequestStatements(database: DatabaseSync) {
       `${ADDRESS_TOTALS} ORDER BY requests DESC, address LIMIT ?`,
     ),
     addressTotals: prepare<AddressTotalRow>(ADDRESS_TOTALS),
+    ruleDays: prepare<RuleDayRow>(
+      `SELECT day, source, access, requests, clientErrors, serverErrors,
+         durationMs
+       FROM request_rule_days WHERE day >= ? AND day < ? AND ruleId = ?`,
+    ),
+    ruleTotals: prepare<RuleTotalRow>(
+      `SELECT ruleId, address, ${TOTALS}
+       FROM request_rule_days WHERE day >= ? AND day < ?
+       GROUP BY ruleId, address`,
+    ),
     maxId: prepare<{ id: number | null }>('SELECT max(id) AS id FROM requests'),
     firstSince: prepare<{ id: number }>(
       'SELECT id FROM requests WHERE at >= ? ORDER BY at LIMIT 1',
@@ -130,6 +159,9 @@ export function prepareRequestStatements(database: DatabaseSync) {
     ),
     deleteDaysBefore: prepare<never>(
       'DELETE FROM request_address_days WHERE day < ?',
+    ),
+    deleteRuleDaysBefore: prepare<never>(
+      'DELETE FROM request_rule_days WHERE day < ?',
     ),
   };
 }

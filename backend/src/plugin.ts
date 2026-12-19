@@ -12,7 +12,7 @@ import { readHostMetrics } from './host/hostMetrics.ts';
 import { registerJobRoutes } from './jobs/jobRoutes.ts';
 import { registerLogRoutes } from './logs/logRoutes.ts';
 import { schedulePruning } from './pruning.ts';
-import type { RequestRetention } from './requests/RequestRecords.ts';
+import type { RequestRetention } from './requests/requestRetention.ts';
 import { registerRequestRoutes } from './requests/requestRoutes.ts';
 import { documented } from './routeSchema.ts';
 import type { MonitorStore } from './store/MonitorStore.ts';
@@ -107,12 +107,14 @@ export interface ServiceMonitorPluginOptions extends MonitorStatusOptions {
  * - `POST /jobs/:id` — ask the process running a job to run it;
  * - `GET /status` — the health checks, the machine, the processes and the
  *   jobs at once;
- * - `GET /requests`, `GET /requests/stats` and `GET /requests/addresses` —
- *   the requests `recordRequests` keeps, their statistics and the busiest
- *   addresses;
- * - `GET /access`, `GET /access/decision`, `POST /access/ranges`, `PUT` and
- *   `DELETE /access/ranges/:id`, `PUT /access/settings` — the address rules
- *   `guardAccess` applies.
+ * - `GET /requests`, `GET /requests/stats`, `GET /requests/addresses` and
+ *   `GET /requests/refused` — the requests `recordRequests` keeps, their
+ *   statistics, the busiest addresses and the refused ones;
+ * - `GET /access` and `GET /access/decision` — the access rules `guardAccess`
+ *   applies, and what they say of an address;
+ * - `POST /access/rules`, `PUT` and `DELETE /access/rules/:id` — the rules of
+ *   everyone, of addresses and of tokens;
+ * - `PUT /access/settings` — what a refused client is told.
  *
  * Mounted under `/v1/monitor`, or under the `prefix` it is registered with.
  * While the server runs it also deletes, once an hour, the lines and the

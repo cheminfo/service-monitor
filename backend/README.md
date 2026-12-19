@@ -58,8 +58,9 @@ await fastify.register(serviceMonitorPlugin, {
 | `GET /host`        | the machine's processor, memory and data volume, and the container's when it runs in one                        |
 | `GET /status`      | the health checks, the machine and every process, read at one instant: what a monitor page shows but the lines  |
 
-Jobs, request recording (`recordRequests`, `annotateRequest`) and the address
-rules (`guardAccess`) are shown, with their routes, in the
+Jobs, request recording (`recordRequests`, `annotateRequest`) and the access
+rules (`guardAccess`: how many requests everyone, an address or a token may
+send to each route) are shown, with their routes, in the
 [repository's README](https://github.com/cheminfo/service-monitor#backend),
 which also describes the file, the levels and topics, and the retention.
 

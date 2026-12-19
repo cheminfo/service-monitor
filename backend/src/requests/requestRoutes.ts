@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 
 import { parseAddress } from '../access/addressRange.ts';
 import type { MonitorPreHandler } from '../plugin.ts';
+import type { RefusalsResponse } from '../refusalTypes.ts';
 import type {
   RequestAccess,
   RequestAddress,
@@ -36,8 +37,8 @@ const PERIOD = {
 
 /**
  * Register `GET /requests`, a page of requests, `GET /requests/stats`, their
- * statistics over a period, and `GET /requests/addresses`, the busiest
- * addresses of a period.
+ * statistics over a period, `GET /requests/addresses`, the busiest addresses
+ * of a period, and `GET /requests/refused`, the requests it refused.
  * @param fastify - the instance, under the plugin's prefix
  * @param options - the store, and the host's authentication
  */
@@ -52,6 +53,7 @@ export function registerRequestRoutes(
       before?: number;
       limit?: number;
       address?: string;
+      ruleId?: number;
       route?: string;
       source?: string;
       access?: RequestAccess;
@@ -69,6 +71,7 @@ export function registerRequestRoutes(
             before: { type: 'integer' },
             limit: { type: 'integer', minimum: 1, maximum: 500 },
             address: { type: 'string', maxLength: 100 },
+            ruleId: { type: 'integer' },
             route: { type: 'string', maxLength: 300 },
             source: { type: 'string', maxLength: 100 },
             access: { enum: ['allowed', 'blocked', 'limited'] },
@@ -82,10 +85,7 @@ export function registerRequestRoutes(
       const opened = await store();
       return opened.requests.page({
         ...query,
-        address:
-          address === undefined
-            ? undefined
-            : (parseAddress(address)?.toString() ?? address),
+        address: address === undefined ? undefined : canonical(address),
       });
     },
   );
@@ -96,7 +96,7 @@ export function registerRequestRoutes(
       to?: number;
       bucket?: RequestBucket;
       route?: string;
-      rangeId?: number;
+      ruleId?: number;
       address?: string;
     };
   }>(
@@ -106,36 +106,32 @@ export function registerRequestRoutes(
       schema: documented({
         summary: 'The requests of a period, by source, by access and by route',
         description:
-          'Cut by the hour up to a week and by the day past it, in UTC. With `rangeId` or `address`, the requests of those addresses alone, by the day and without routes; a range counts the addresses it holds most specifically.',
+          'Cut by the hour up to a week and by the day past it, in UTC. With `ruleId` or `address`, the requests that access rule decided on, or those of that address alone, by the day and without routes.',
         querystring: {
           type: 'object',
           properties: {
             ...PERIOD,
             bucket: { enum: ['hour', 'day'] },
             route: { type: 'string', maxLength: 300 },
-            rangeId: { type: 'integer' },
+            ruleId: { type: 'integer' },
             address: { type: 'string', maxLength: 100 },
           },
         },
       }),
     },
     async (request): Promise<RequestStatsResponse> => {
-      const { rangeId, address, route, ...period } = request.query;
+      const { ruleId, address, route, ...period } = request.query;
       const now = Date.now();
       const opened = await store();
-      if (rangeId === undefined && address === undefined) {
-        return opened.requests.stats(statsPeriod(period, now), route);
-      }
       const byDay = statsPeriod({ ...period, bucket: 'day' }, now);
+      if (ruleId !== undefined) {
+        return opened.requests.ruleStats(byDay, ruleId);
+      }
       if (address !== undefined) {
-        const wanted = parseAddress(address)?.toString() ?? address;
+        const wanted = canonical(address);
         return opened.requests.addressStats(byDay, (one) => one === wanted);
       }
-      const rangeOf = opened.access.attribution(now);
-      return opened.requests.addressStats(
-        byDay,
-        (one) => rangeOf(one) === rangeId,
-      );
+      return opened.requests.stats(statsPeriod(period, now), route);
     },
   );
 
@@ -161,7 +157,7 @@ export function registerRequestRoutes(
         now,
       );
       const opened = await store();
-      const rangeOf = opened.access.attribution(now);
+      const ruleOf = opened.access.attribution(now);
       const rows = opened.requests.addressTotals(
         from,
         to,
@@ -170,9 +166,60 @@ export function registerRequestRoutes(
       const addresses = new Array<RequestAddress>(rows.length);
       for (let index = 0; index < rows.length; index++) {
         const row = rows[index] as (typeof rows)[0];
-        addresses[index] = { ...row, rangeId: rangeOf(row.address) };
+        addresses[index] = { ...row, ruleId: ruleOf(row.address) };
       }
       return { from, to, addresses };
     },
   );
+
+  fastify.get<{
+    Querystring: {
+      from?: number;
+      to?: number;
+      bucket?: RequestBucket;
+      address?: string;
+      limit?: number;
+    };
+  }>(
+    '/requests/refused',
+    {
+      preHandler,
+      schema: documented({
+        summary: 'The requests refused in a period, by reason and by address',
+        description:
+          'Each address comes with its requests refused, its busiest hour, and the requests it was served in the days the period touches.',
+        querystring: {
+          type: 'object',
+          properties: {
+            ...PERIOD,
+            bucket: { enum: ['hour', 'day'] },
+            address: { type: 'string', maxLength: 100 },
+            limit: { type: 'integer', minimum: 1, maximum: 500 },
+          },
+        },
+      }),
+    },
+    async (request): Promise<RefusalsResponse> => {
+      const { address, limit, ...period } = request.query;
+      const now = Date.now();
+      const opened = await store();
+      return opened.requests.refused.read(
+        statsPeriod(period, now),
+        opened.access.attribution(now),
+        {
+          address: address === undefined ? undefined : canonical(address),
+          limit,
+        },
+      );
+    },
+  );
+}
+
+/**
+ * An address as the requests keep it.
+ * @param address - the address, as the reader wrote it
+ * @returns it
+ */
+function canonical(address: string): string {
+  return parseAddress(address)?.toString() ?? address;
 }

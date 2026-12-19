@@ -1,6 +1,10 @@
 import type { SQLInputValue } from 'node:sqlite';
 
-import type { RequestAccess, RequestEntry } from '../requestTypes.ts';
+import type {
+  RefusalReason,
+  RequestAccess,
+  RequestEntry,
+} from '../requestTypes.ts';
 
 import type { StoredRequestRow } from './requestStatements.ts';
 import { DAY } from './requestStatistics.ts';
@@ -22,6 +26,11 @@ export interface RequestQuery {
    * @default undefined — every one
    */
   address?: string;
+  /**
+   * Only those this access rule decided on.
+   * @default undefined — every one
+   */
+  ruleId?: number;
   /**
    * @default undefined — every one
    */
@@ -57,12 +66,13 @@ export function pageFilter(query: RequestQuery): {
   const limit = Math.min(Math.max(1, query.limit ?? 100), MAX_LIMIT);
   const conditions: string[] = [];
   const params: SQLInputValue[] = [];
-  const equal = (column: string, value: string | undefined) => {
+  const equal = (column: string, value: string | number | undefined) => {
     if (value === undefined) return;
     conditions.push(`${column} = ?`);
     params.push(value);
   };
   equal('address', query.address);
+  equal('ruleId', query.ruleId);
   equal('route', query.route);
   equal('source', query.source);
   equal('access', query.access);
@@ -118,8 +128,9 @@ export function entryOf(row: StoredRequestRow): RequestEntry {
     path: row.path,
     status: row.status,
     address: row.address,
-    rangeId: row.rangeId,
+    ruleId: row.ruleId,
     access: row.access as RequestAccess,
+    refusal: row.refusal as RefusalReason | null,
     source: row.source === '' ? null : row.source,
     detail:
       row.detail === null

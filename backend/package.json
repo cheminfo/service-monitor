@@ -28,7 +28,6 @@
     "tsc-build": "tsc --project tsconfig.build.json"
   },
   "dependencies": {
-    "@fastify/rate-limit": "^11.3.0",
     "ipaddr.js": "^2.5.0",
     "postgrator": "^8.0.0"
   },

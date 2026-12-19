@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify';
 
-import type { RequestAccess } from '../requestTypes.ts';
+import type { RefusalReason, RequestAccess } from '../requestTypes.ts';
 
 /**
  * What the service says about a request it answered.
@@ -29,7 +29,8 @@ export interface RequestState {
    */
   at: number;
   access: RequestAccess;
-  rangeId: number | null;
+  ruleId: number | null;
+  refusal: RefusalReason | null;
   source: string | null;
   detail: Record<string, unknown> | null;
 }
@@ -47,7 +48,8 @@ export function requestState(request: FastifyRequest): RequestState {
     state = {
       at: Date.now(),
       access: 'allowed',
-      rangeId: null,
+      ruleId: null,
+      refusal: null,
       source: null,
       detail: null,
     };

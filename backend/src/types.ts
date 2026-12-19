@@ -7,6 +7,8 @@ import type { JobView } from './jobTypes.ts';
 
 export type * from './jobTypes.ts';
 export type * from './requestTypes.ts';
+export type * from './refusalTypes.ts';
+export type * from './accessRuleTypes.ts';
 export type * from './accessTypes.ts';
 
 /**

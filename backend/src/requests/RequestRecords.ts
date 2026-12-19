@@ -1,5 +1,4 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { setImmediate } from 'node:timers/promises';
 
 import type {
   RequestEntry,
@@ -8,6 +7,9 @@ import type {
 } from '../requestTypes.ts';
 import { TypedStatement } from '../store/TypedStatement.ts';
 
+import { RefusedRequests } from './RefusedRequests.ts';
+import type { RequestRetention } from './requestRetention.ts';
+import { COUNTS_MS, pruneRequests } from './requestRetention.ts';
 import type { RequestQuery } from './requestRows.ts';
 import { dayOf, entryOf, pageFilter, plain } from './requestRows.ts';
 import type {
@@ -15,6 +17,7 @@ import type {
   AddressTotalRow,
   RequestRow,
   RequestStatements,
+  RuleTotalRow,
   StoredRequestRow,
 } from './requestStatements.ts';
 import {
@@ -22,37 +25,17 @@ import {
   prepareRequestStatements,
 } from './requestStatements.ts';
 import type { StatsPeriod, StatsRow } from './requestStatistics.ts';
-import { DAY, HOUR, foldStats } from './requestStatistics.ts';
+import { foldStats } from './requestStatistics.ts';
 
 /**
- * How long the requests and their counts are kept.
- */
-export interface RequestRetention {
-  /**
-   * How long a request is kept, in milliseconds.
-   * @default 2592000000 — thirty days
-   */
-  requestsMs?: number;
-  /**
-   * The most requests kept, whatever their age. Counted by id, so roughly.
-   * @default 1000000
-   */
-  maxRequests?: number;
-  /**
-   * How long the counts by hour and by address are kept, in milliseconds.
-   * @default 34560000000 — four hundred days
-   */
-  countsMs?: number;
-}
-
-const CHUNK = 5000;
-
-/**
- * The requests the service answered, and their counts by hour and by
- * address, in the monitor store. Triggers keep the counts as the requests
- * are written, so statistics never read the requests themselves.
+ * The requests the service answered, and their counts by hour, by address, by
+ * rule and by refusal, in the monitor store. Triggers keep the counts as the
+ * requests are written, so statistics never read the requests themselves.
  */
 export class RequestRecords {
+  /** The requests refused, by reason and by address. */
+  readonly refused: RefusedRequests;
+
   readonly #db: DatabaseSync;
   readonly #statements: RequestStatements;
 
@@ -63,6 +46,7 @@ export class RequestRecords {
   constructor(database: DatabaseSync) {
     this.#db = database;
     this.#statements = prepareRequestStatements(database);
+    this.refused = new RefusedRequests(database);
   }
 
   /**
@@ -83,8 +67,9 @@ export class RequestRecords {
           row.path,
           row.status,
           row.address,
-          row.rangeId,
+          row.ruleId,
           row.access,
+          row.refusal,
           row.source,
           row.detail,
           row.userAgent,
@@ -158,6 +143,31 @@ export class RequestRecords {
   }
 
   /**
+   * The statistics of the requests a rule decided in a period, by the day.
+   * @param period - the period, from `statsPeriod`, by the day
+   * @param ruleId - the rule
+   * @returns them, without routes
+   */
+  ruleStats(period: StatsPeriod, ruleId: number): RequestStatsResponse {
+    const { ruleDays } = this.#statements;
+    const statsRows: StatsRow[] = [];
+    for (const row of ruleDays.all(period.from, period.to, ruleId)) {
+      statsRows.push({ ...row, time: row.day });
+    }
+    return foldStats(period, statsRows);
+  }
+
+  /**
+   * The requests each rule decided from each address in a period, summed.
+   * @param from - the start, in unix milliseconds
+   * @param to - the end, in unix milliseconds
+   * @returns them
+   */
+  ruleTotals(from: number, to: number): RuleTotalRow[] {
+    return plain(this.#statements.ruleTotals.all(dayOf(from), to));
+  }
+
+  /**
    * The counts of every address on every day of a period.
    * @param from - the start, in unix milliseconds
    * @param to - the end, in unix milliseconds
@@ -191,31 +201,8 @@ export class RequestRecords {
    * @returns the requests deleted
    */
   async prune(now: number, retention: RequestRetention = {}): Promise<number> {
-    const {
-      requestsMs = 30 * DAY,
-      maxRequests = 1_000_000,
-      countsMs = 400 * DAY,
-    } = retention;
-    const statements = this.#statements;
-    let deleted = 0;
-    const maxId = statements.maxId.get()?.id ?? null;
-    if (maxId !== null) {
-      const firstRecent = statements.firstSince.get(now - requestsMs)?.id;
-      const below = Math.max(firstRecent ?? maxId + 1, maxId - maxRequests + 1);
-      for (;;) {
-        const changes = Number(
-          statements.deleteBelow.run(below, CHUNK).changes,
-        );
-        deleted += changes;
-        if (changes < CHUNK) break;
-        // eslint-disable-next-line no-await-in-loop -- one chunk at a time, so other writers get the file between them
-        await setImmediate();
-      }
-    }
-    statements.deleteHoursBefore.run(
-      Math.floor((now - countsMs) / HOUR) * HOUR,
-    );
-    statements.deleteDaysBefore.run(dayOf(now - countsMs));
+    const deleted = await pruneRequests(this.#statements, now, retention);
+    this.refused.prune(dayOf(now - (retention.countsMs ?? COUNTS_MS)));
     return deleted;
   }
 }

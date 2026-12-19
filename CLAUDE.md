@@ -12,7 +12,8 @@ same way.
 ## The contract
 
 - The HTTP contract is `backend/src/types.ts`, `jobTypes.ts`,
-  `requestTypes.ts` and `accessTypes.ts`, copied verbatim to `frontend/src/`. Change both in the same commit. The accounts'
+  `requestTypes.ts`, `refusalTypes.ts`, `accessRuleTypes.ts` and `accessTypes.ts`,
+  copied verbatim to `frontend/src/`. Change both in the same commit. The accounts'
   contract is `accounts-backend/src/types.ts` and `accounts-backend/src/rules.ts`
   (the roles, the refusal codes and their English, the username and password
   rules), the same bytes as their copies in `accounts-frontend/src`; a frontend
@@ -39,7 +40,9 @@ same way.
 - The store's migrations live in `backend/src/store/migrations` as
   `NNN.do.sql` / `NNN.undo.sql`, recorded in `service_monitor_version`, never
   in the default `schemaversion`: the host migrates its own tables in the same
-  file. 002 adds the jobs, 003 the requests and the address rules: never edit one
+  file. 002 adds the jobs, 003 the requests and the address rules, 004 the
+  rules for everyone, for addresses and for tokens, with the usage of their
+  limits: never edit one
   once released. The compiled `lib/store/migrate.js` reads them from `src`, which is
   published.
 

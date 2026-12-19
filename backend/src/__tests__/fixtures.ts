@@ -1,5 +1,6 @@
 import { onTestFinished } from 'vitest';
 
+import type { RequestRow } from '../requests/requestStatements.ts';
 import { MonitorStore } from '../store/MonitorStore.ts';
 import type { LogRow } from '../store/statements.ts';
 
@@ -29,6 +30,30 @@ export function logRow(row: Partial<LogRow> = {}): LogRow {
     hostname: 'host',
     message: 'a line',
     meta: null,
+    ...row,
+  };
+}
+
+/**
+ * A request as the recorder writes it, at 10:00 UTC on 2026-09-21.
+ * @param row - what differs from a request served from the cache
+ * @returns the row
+ */
+export function requestRow(row: Partial<RequestRow> = {}): RequestRow {
+  return {
+    at: 1_790_071_200_000,
+    durationMs: 12,
+    method: 'GET',
+    route: '/v1/items/:id',
+    path: '/v1/items/7',
+    status: 200,
+    address: '192.0.2.1',
+    ruleId: null,
+    access: 'allowed',
+    refusal: null,
+    source: 'cache',
+    detail: null,
+    userAgent: null,
     ...row,
   };
 }

@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import { parseAddress } from '../access/addressRange.ts';
 import type { StoreSource } from '../plugin.ts';
+import { deferredWrite } from '../store/deferredWrite.ts';
 import { storeOpener } from '../store/storeOpener.ts';
 
 import { requestState } from './requestState.ts';
@@ -36,7 +37,7 @@ const MAX_PENDING = 10_000;
 /**
  * Keep every request of a scope in the monitor store once it is answered:
  * when it arrived, how long it took, its route, its status, its client, what
- * the address rules made of it, and what the service said with
+ * the access rules made of it, and what the service said with
  * `annotateRequest`. The requests are written together, once a second, and
  * those waiting when the server closes are written then.
  *
@@ -51,11 +52,8 @@ export function recordRequests(
   const { match, flushMs = 1000 } = options;
   const store = storeOpener(options.store);
   let pending: RequestRow[] = [];
-  let timer: NodeJS.Timeout | undefined;
-  let flushing: Promise<void> | undefined;
 
   const flush = async () => {
-    timer = undefined;
     const rows = pending;
     pending = [];
     try {
@@ -69,13 +67,7 @@ export function recordRequests(
     }
   };
 
-  const schedule = () => {
-    timer ??= setTimeout(() => {
-      flushing = flush().finally(() => {
-        flushing = undefined;
-      });
-    }, flushMs).unref();
-  };
+  const scheduleFlush = deferredWrite(fastify, flush, flushMs);
 
   fastify.addHook('onRequest', async (request: FastifyRequest) => {
     if (match === undefined || match(request)) requestState(request);
@@ -87,15 +79,9 @@ export function recordRequests(
       if (match !== undefined && !match(request)) return;
       pending.push(rowOf(request, reply));
       if (pending.length > MAX_PENDING) pending.shift();
-      schedule();
+      scheduleFlush();
     },
   );
-
-  fastify.addHook('onClose', async () => {
-    clearTimeout(timer);
-    await flushing;
-    if (pending.length > 0) await flush();
-  });
 }
 
 /**
@@ -117,8 +103,9 @@ function rowOf(request: FastifyRequest, reply: FastifyReply): RequestRow {
     path: path.slice(0, 300),
     status: reply.statusCode,
     address: parseAddress(request.ip)?.toString() ?? request.ip,
-    rangeId: state.rangeId,
+    ruleId: state.ruleId,
     access: state.access,
+    refusal: state.refusal,
     source: state.source ?? '',
     detail: state.detail === null ? null : JSON.stringify(state.detail),
     userAgent: userAgent === undefined ? null : userAgent.slice(0, 200),

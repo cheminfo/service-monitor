@@ -26,7 +26,13 @@ export function parseRange(text: string): ParsedRange | undefined {
   const trimmed = text.trim();
   const slash = trimmed.indexOf('/');
   const addressText = slash === -1 ? trimmed : trimmed.slice(0, slash);
-  if (!ipaddr.isValid(addressText)) return undefined;
+  // The short forms are refused: `192.0.2` would be read as `192.0.0.2`.
+  if (
+    !ipaddr.IPv4.isValidFourPartDecimal(addressText) &&
+    !ipaddr.IPv6.isValid(addressText)
+  ) {
+    return undefined;
+  }
   const address = ipaddr.process(addressText);
   const kind = address.kind();
   const maxBits = kind === 'ipv4' ? 32 : 128;
@@ -76,24 +82,7 @@ export function rangeHolds(
 }
 
 /**
- * The most specific range an address falls in: the longest prefix.
- * @param address - the address, from `parseAddress`
- * @param ranges - the ranges, the most specific first
- * @returns its index, or -1 when it falls in none
- */
-export function mostSpecificRange(
-  address: ipaddr.IPv4 | ipaddr.IPv6,
-  ranges: readonly ParsedRange[],
-): number {
-  for (let index = 0; index < ranges.length; index++) {
-    if (rangeHolds(address, ranges[index] as ParsedRange)) return index;
-  }
-  return -1;
-}
-
-/**
- * Order ranges the most specific first, so `mostSpecificRange` stops at the
- * first that holds.
+ * Order ranges the most specific first: the longest prefix.
  * @param a - a range
  * @param b - another
  * @returns their order
@@ -103,4 +92,33 @@ export function bySpecificity(a: ParsedRange, b: ParsedRange): number {
   const aBits = a.kind === 'ipv4' ? a.bits + 96 : a.bits;
   const bBits = b.kind === 'ipv4' ? b.bits + 96 : b.bits;
   return bBits - aBits;
+}
+
+/**
+ * The most specific range an address is held to when it is the one a host
+ * name stands for: the address itself, or the /64 of an IPv6 one, whose
+ * machines pick the rest themselves.
+ * @param address - the address
+ * @returns the range, or undefined when the text is not an address
+ */
+export function hostRange(address: string): ParsedRange | undefined {
+  const parsed = parseAddress(address);
+  if (parsed === undefined) return undefined;
+  return parseRange(parsed.kind() === 'ipv6' ? `${address}/64` : address);
+}
+
+/**
+ * Read a host name written by an operator.
+ * @param text - the name, such as `lab.example.org`
+ * @returns it in lowercase, or undefined when the text is not one
+ */
+export function parseHostName(text: string): string | undefined {
+  const name = text.trim().toLowerCase().replace(/\.$/, '');
+  if (name.length > 253) return undefined;
+  const labels = name.split('.');
+  for (const label of labels) {
+    if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) return undefined;
+  }
+  // `192.0.2` and `300.1.2.3` are mistyped addresses, not names.
+  return /^\d+$/.test(labels.at(-1) ?? '') ? undefined : name;
 }

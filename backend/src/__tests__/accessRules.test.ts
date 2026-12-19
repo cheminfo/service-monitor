@@ -1,193 +1,222 @@
 import { expect, test } from 'vitest';
 
-import type { CheckedRange } from '../access/accessInput.ts';
-import { checkRange, checkSettings } from '../access/accessInput.ts';
-import type { AccessRangeInput } from '../types.ts';
+import { checkRefusalMessage, checkRule } from '../access/accessInput.ts';
+import type { AccessRuleInput } from '../types.ts';
 
 import { openStore } from './fixtures.ts';
+import {
+  addRule,
+  checked,
+  everywhere,
+  on,
+  ruleEveryone,
+} from './guardedServer.ts';
 
 const NOW = 1_790_000_000_000;
+const MINUTE = 60_000;
+const DAY = 86_400_000;
 
-function checked(input: AccessRangeInput): CheckedRange {
-  const result = checkRange(input);
-  if (typeof result === 'string') throw new Error(result);
-  return result;
-}
+const LAB: Omit<AccessRuleInput, 'routes'> = {
+  kind: 'addresses',
+  label: 'Lab',
+  addresses: ['192.0.2.0/24'],
+};
 
-test('a range is checked before it is written', () => {
-  expect(checkRange({ cidr: 'nowhere', label: 'Lab', policy: 'allow' })).toBe(
-    '"nowhere" is not an address nor a range such as 192.0.2.0/24.',
+test('a rule is checked before it is written', () => {
+  const problem = (input: Partial<AccessRuleInput>) =>
+    checkRule({ ...LAB, routes: everywhere('allow'), ...input });
+
+  expect(problem({ addresses: ['192.0.2'] })).toBe(
+    '"192.0.2" is not an address, a range such as 192.0.2.0/24, nor a host name.',
+  );
+  expect(problem({ addresses: [] })).toBe(
+    'A rule of addresses needs a range or a host name.',
+  );
+  expect(problem({ label: ' ' })).toBe(
+    'A rule of addresses needs a label saying whose it is.',
+  );
+  expect(problem({ kind: 'token', label: ' ' })).toBe(
+    'A token needs a label saying whose it is.',
+  );
+  expect(problem({ routes: [] })).toBe(
+    'A rule of addresses covers at least one route.',
+  );
+  expect(problem({ kind: 'everyone', routes: [on('/a', 'allow')] })).toBe(
+    'The rule of everyone covers every route.',
+  );
+  expect(problem({ routes: [on('/a', 'allow'), on('/a', 'block')] })).toBe(
+    '/a is there twice.',
+  );
+  expect(problem({ routes: [on('/a', [])] })).toBe(
+    '/a is limited, but has no limit.',
   );
   expect(
-    checkRange({ cidr: '192.0.2.0/24', label: ' ', policy: 'allow' }),
-  ).toBe('A range needs a label saying whose it is.');
+    problem({ routes: everywhere([{ requests: 10, windowMs: 500 }]) }),
+  ).toBe('A limit window lasts from one second to 31 days.');
   expect(
-    checkRange({ cidr: '192.0.2.0/24', label: 'Lab', policy: 'limit' }),
-  ).toBe('A limited range needs its number of requests and its window.');
-  expect(
-    checkRange({
-      cidr: '192.0.2.0/24',
-      label: 'Lab',
-      policy: 'limit',
-      limit: { requests: 10, windowMs: 500, scope: 'range' },
-    }),
-  ).toBe('A limit window lasts from one second to one day.');
-  expect(
-    checkSettings({
-      mode: 'open',
-      defaultLimit: { requests: 0, windowMs: 60_000, scope: 'range' },
-    }),
+    problem({ routes: everywhere([{ requests: 0, windowMs: MINUTE }]) }),
   ).toBe('A limit counts at least one request.');
   expect(
-    checkSettings({
-      mode: 'open',
-      defaultLimit: { requests: 60, windowMs: 60_000, scope: 'range' },
+    problem({
+      routes: everywhere([
+        { requests: 60, windowMs: MINUTE },
+        { requests: 70, windowMs: MINUTE },
+      ]),
     }),
-  ).toStrictEqual({
-    mode: 'open',
-    defaultLimit: { requests: 60, windowMs: 60_000, scope: 'address' },
-  });
+  ).toBe('Two limits have the same window.');
 });
 
-test('ranges are added, changed and removed, one rule per range', async () => {
-  const store = await openStore();
-  const added = store.access.write(
-    checked({
-      cidr: '192.0.2.7/24',
+test('a rule is settled: addresses once, limits and routes in order', () => {
+  expect(
+    checkRule({
+      kind: 'addresses',
       label: ' Lab ',
-      policy: 'limit',
-      limit: { requests: 5, windowMs: 60_000, scope: 'range' },
+      addresses: ['192.0.2.7/24', 'LAB.example.org.', '192.0.2.0/24'],
+      routes: [
+        on('/b', 'block'),
+        on(null, [
+          { requests: 20, windowMs: DAY },
+          { requests: 5, windowMs: 5 * MINUTE },
+        ]),
+      ],
     }),
-    'alice',
-    NOW,
-  );
-
-  expect(added).toStrictEqual({
-    id: 1,
-    cidr: '192.0.2.0/24',
+  ).toStrictEqual({
+    kind: 'addresses',
     label: 'Lab',
-    policy: 'limit',
-    limit: { requests: 5, windowMs: 60_000, scope: 'range' },
+    addresses: ['192.0.2.0/24', 'lab.example.org'],
+    routes: [
+      {
+        route: null,
+        policy: 'limit',
+        limits: [
+          { requests: 5, windowMs: 5 * MINUTE },
+          { requests: 20, windowMs: DAY },
+        ],
+      },
+      { route: '/b', policy: 'block', limits: [] },
+    ],
+    limitScope: 'address',
     note: '',
     expiresAt: null,
+  });
+  expect(
+    checkRule({ kind: 'token', label: 'Lab', routes: everywhere('allow') }),
+  ).toMatchObject({ addresses: [], limitScope: 'rule' });
+  expect(
+    checkRule({
+      kind: 'everyone',
+      label: 'x',
+      addresses: ['192.0.2.1'],
+      expiresAt: NOW,
+      limitScope: 'rule',
+      routes: everywhere('allow'),
+    }),
+  ).toMatchObject({
+    label: 'Everyone',
+    addresses: [],
+    expiresAt: null,
+    limitScope: 'address',
+  });
+  expect(checkRefusalMessage({ refusalMessage: ' ' })).toBeNull();
+  expect(checkRefusalMessage({ refusalMessage: ' Write. ' })).toBe('Write.');
+});
+
+test('rules are added, changed and removed, one for each address', async () => {
+  const { access } = await openStore();
+  const [everyone] = access.rules.list();
+
+  expect(everyone).toMatchObject({
+    kind: 'everyone',
+    routes: [{ route: null, policy: 'allow', limits: [] }],
+    updatedAt: null,
+  });
+
+  const lab = checked({ ...LAB, routes: everywhere('allow') });
+  const added = access.rules.add(lab, 'alice', NOW);
+
+  expect(added).toStrictEqual({
+    ...lab,
+    id: 2,
+    hint: null,
     createdAt: NOW,
     updatedAt: NOW,
     changedBy: 'alice',
   });
-  expect(
-    store.access.write(
-      checked({ cidr: '192.0.2.0/24', label: 'Twice', policy: 'block' }),
-      null,
-      NOW,
-    ),
-  ).toBe('192.0.2.0/24 already has a rule: change that one.');
-
-  const changed = store.access.write(
-    checked({ cidr: '192.0.2.0/24', label: 'Lab', policy: 'block' }),
-    'bob',
-    NOW + 1,
-    1,
+  expect(access.rules.add({ ...lab, label: 'Twice' }, null, NOW)).toBe(
+    '192.0.2.0/24 is already in the rule "Lab": change that one.',
   );
 
-  expect(changed).toMatchObject({
-    id: 1,
-    policy: 'block',
-    limit: null,
+  const block = checked({ ...LAB, routes: everywhere('block') });
+
+  expect(access.rules.change(2, block, 'bob', NOW + 1)).toStrictEqual({
+    ...block,
+    id: 2,
+    hint: null,
     createdAt: NOW,
     updatedAt: NOW + 1,
     changedBy: 'bob',
   });
-  expect(
-    store.access.write(
-      checked({ cidr: '198.51.100.0/24', label: 'Gone', policy: 'block' }),
-      null,
-      NOW,
-      9,
-    ),
-  ).toBeUndefined();
-  expect(store.access.remove(1)).toBe(true);
-  expect(store.access.remove(1)).toBe(false);
-  expect(store.access.list()).toStrictEqual([]);
+
+  // A rule keeps its kind, and everyone's stays.
+  const token = checked({ kind: 'token', label: 'T', routes: block.routes });
+
+  expect(access.rules.change(2, token, null, NOW)).toBeUndefined();
+  expect(access.rules.remove(everyone?.id ?? 0)).toBe(false);
+  expect(access.rules.remove(2)).toBe(true);
+  expect(access.rules.remove(2)).toBe(false);
+  expect(access.rules.list()).toHaveLength(1);
 });
 
-test('the most specific range that has not expired decides', async () => {
+test('the most specific rule that covers the route and has not ended decides', async () => {
   const store = await openStore();
-  store.access.write(
-    checked({ cidr: '192.0.2.0/24', label: 'Campus', policy: 'allow' }),
-    null,
-    NOW,
+  ruleEveryone(store, [
+    on(null, [
+      { requests: 5, windowMs: 5 * MINUTE },
+      { requests: 20, windowMs: DAY },
+    ]),
+    on('/heavy', 'block'),
+  ]);
+  addRule(store, 'Campus', ['192.0.2.0/24', '2001:db8::/32'], 'allow');
+  addRule(
+    store,
+    'Library',
+    ['192.0.2.128/25'],
+    [on('/items', [{ requests: 100, windowMs: DAY }])],
   );
-  store.access.write(
-    checked({
-      cidr: '192.0.2.128/25',
-      label: 'Library',
-      policy: 'limit',
-      limit: { requests: 100, windowMs: 3_600_000, scope: 'address' },
-    }),
-    null,
-    NOW,
-  );
-  store.access.write(
-    checked({
-      cidr: '192.0.2.200',
-      label: 'Scanner',
-      policy: 'block',
-      expiresAt: NOW + 1000,
-    }),
-    null,
-    NOW,
-  );
-  const verdict = (address: string, now = NOW) => {
-    const { verdict: said, reason, range } = store.access.decide(address, now);
-    return { said, reason, rangeId: range?.id ?? null };
+  addRule(store, 'Scanner', ['192.0.2.200'], 'block', { expiresAt: NOW });
+  const said = (address: string, route: string, now = NOW - 1) => {
+    const { verdict, reason, refusal } = store.access.decide(
+      { address, route },
+      now,
+    );
+    return [verdict, refusal, reason];
   };
 
-  expect(verdict('192.0.2.200')).toStrictEqual({
-    said: 'block',
-    reason: '192.0.2.200/32 (Scanner) is blocked.',
-    rangeId: 3,
-  });
-  expect(verdict('::ffff:192.0.2.200', NOW + 1000)).toStrictEqual({
-    said: 'limit',
-    reason:
-      '192.0.2.128/25 (Library) is held to 100 requests every hour, per address.',
-    rangeId: 2,
-  });
-  expect(verdict('192.0.2.5')).toStrictEqual({
-    said: 'allow',
-    reason: '192.0.2.0/24 (Campus) is served without limit.',
-    rangeId: 1,
-  });
-  expect(verdict('203.0.113.9')).toStrictEqual({
-    said: 'allow',
-    reason: 'No range names this address, and every address is served.',
-    rangeId: null,
-  });
-
-  store.access.writeSettings(
-    {
-      mode: 'open',
-      defaultLimit: { requests: 30, windowMs: 60_000, scope: 'address' },
-    },
-    'alice',
-    NOW,
-  );
-
-  expect(verdict('203.0.113.9').reason).toBe(
-    'No range names this address, so it is held to the default 30 requests every minute, per address.',
-  );
-
-  store.access.writeSettings({ mode: 'listed', defaultLimit: null }, null, NOW);
-
-  expect(verdict('203.0.113.9')).toStrictEqual({
-    said: 'block',
-    reason: 'No range lists this address, and only listed ranges are served.',
-    rangeId: null,
-  });
-  expect(store.access.settings()).toStrictEqual({
-    mode: 'listed',
-    defaultLimit: null,
-    updatedAt: NOW,
-    changedBy: null,
-  });
+  expect(said('::ffff:192.0.2.200', '/items')).toStrictEqual([
+    'block',
+    'blocked',
+    '"Scanner" is refused.',
+  ]);
+  expect(said('192.0.2.200', '/items', NOW)).toStrictEqual([
+    'limit',
+    null,
+    '"Library" is held to 100 requests every day, each address.',
+  ]);
+  // The library's rule says nothing of this route: the campus's does.
+  expect(said('192.0.2.200', '/heavy', NOW)).toStrictEqual([
+    'allow',
+    null,
+    '"Campus" is served without limit.',
+  ]);
+  expect(said('2001:db8::7', '/heavy')[0]).toBe('allow');
+  expect(said('203.0.113.9', '/items')).toStrictEqual([
+    'limit',
+    null,
+    'No rule names this address: everyone is held to 5 requests every 5 minutes and 20 every day, each address.',
+  ]);
+  expect(said('203.0.113.9', '/heavy')).toStrictEqual([
+    'block',
+    'unlisted',
+    'No rule names this address: everyone is refused.',
+  ]);
 });

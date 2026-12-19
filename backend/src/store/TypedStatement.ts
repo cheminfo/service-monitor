@@ -24,6 +24,18 @@ export class TypedStatement<T extends object> {
   }
 
   /**
+   * The first row, of a statement that always has one.
+   * @param parameters - the statement's parameters
+   * @returns it
+   * @throws {Error} When there is none.
+   */
+  getRequired(...parameters: SQLInputValue[]): T {
+    const row = this.get(...parameters);
+    if (row === undefined) throw new Error('expected a row but found none');
+    return row;
+  }
+
+  /**
    * Every row.
    * @param parameters - the statement's parameters
    * @returns them

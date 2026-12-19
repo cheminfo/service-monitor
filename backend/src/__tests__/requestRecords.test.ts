@@ -1,32 +1,13 @@
 import { expect, test } from 'vitest';
 
-import type { RequestRow } from '../requests/requestStatements.ts';
 import { statsPeriod } from '../requests/requestStatistics.ts';
 
-import { openStore } from './fixtures.ts';
+import { openStore, requestRow } from './fixtures.ts';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 // 2026-09-21 00:00 UTC
 const MIDNIGHT = 1_790_035_200_000;
-
-function requestRow(row: Partial<RequestRow> = {}): RequestRow {
-  return {
-    at: MIDNIGHT + 10 * HOUR,
-    durationMs: 12,
-    method: 'GET',
-    route: '/v1/items/:id',
-    path: '/v1/items/7',
-    status: 200,
-    address: '192.0.2.1',
-    rangeId: null,
-    access: 'allowed',
-    source: 'cache',
-    detail: null,
-    userAgent: null,
-    ...row,
-  };
-}
 
 test('a page of requests is read the newest first, by filter', async () => {
   const store = await openStore();
@@ -55,8 +36,9 @@ test('a page of requests is read the newest first, by filter', async () => {
     path: '/v1/items/7',
     status: 200,
     address: '192.0.2.1',
-    rangeId: null,
+    ruleId: null,
     access: 'allowed',
+    refusal: null,
     source: 'cache',
     detail: { algorithm: 'hose' },
     userAgent: null,
