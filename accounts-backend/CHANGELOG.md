@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/cheminfo/service-monitor/compare/service-accounts-backend-v0.4.0...service-accounts-backend-v0.5.0) (2026-12-19)
+
+
+### Features
+
+* **accounts-backend:** create only the first account from the .env ([9739365](https://github.com/cheminfo/service-monitor/commit/973936525f6f514da0bc09ed055b37f3178041c9))
+
 ## [0.4.0](https://github.com/cheminfo/service-monitor/compare/service-accounts-backend-v0.3.0...service-accounts-backend-v0.4.0) (2026-11-03)
 
 
