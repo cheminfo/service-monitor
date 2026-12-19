@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-frontend-v0.3.0...service-monitor-frontend-v0.4.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* needs service-monitor-backend 0.4.0.
+* access rules now carry a policy and limits per group of routes.
+
+### Features
+
+* limit the guarded routes per address range and per access token ([7df61d6](https://github.com/cheminfo/service-monitor/commit/7df61d6c35b95a6e408e32511a385c9ee3e6d8a6))
+* manage the limits per route and the access tokens ([3a64e91](https://github.com/cheminfo/service-monitor/commit/3a64e9187078b193b5fb24892b7dbb6c00ac9924))
+
 ## [0.3.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-frontend-v0.2.1...service-monitor-frontend-v0.3.0) (2026-12-18)
 
 
