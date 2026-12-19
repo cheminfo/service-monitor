@@ -2,6 +2,7 @@ import process from 'node:process';
 
 import type { FastifyBaseLogger } from 'fastify';
 
+import { createAccount } from './accounts.ts';
 import { hashPassword, verifyPassword } from './password.ts';
 import {
   REFUSAL_MESSAGES,
@@ -15,6 +16,10 @@ import type { Account } from './types.ts';
 
 /** The administrator's username when `ADMIN_USERNAME` is unset. */
 export const DEFAULT_ADMIN_USERNAME = 'admin';
+
+/** What the log says when the `.env` gives no password and no account exists. */
+const NO_ACCOUNT_WARNING =
+  'no account can sign in: set ADMIN_PASSWORD in .env and restart to create the administrator';
 
 /** Where the administrator the `.env` defines is read from. */
 export interface EnvAdminEnvironment {
@@ -65,28 +70,17 @@ export async function syncEnvAdmin(
   log: FastifyBaseLogger,
   env: EnvAdminEnvironment = process.env,
 ): Promise<EnvAdminOutcome> {
-  const password = env.ADMIN_PASSWORD ?? '';
-  if (password === '') {
+  const admin = readEnvAdmin(env);
+  if (admin === null) {
     store.forgetEnvAdmins();
     if (store.count() === 0) {
-      log.warn(
-        'no account can sign in: set ADMIN_PASSWORD in .env and restart to create the administrator',
-      );
+      log.warn(NO_ACCOUNT_WARNING);
     } else {
       log.info('ADMIN_PASSWORD is unset: the .env defines no administrator');
     }
     return { status: 'unset', changed: [], account: null };
   }
-
-  const username = toUsername(
-    env.ADMIN_USERNAME?.trim() || DEFAULT_ADMIN_USERNAME,
-  );
-  const problem = usernameProblem(username) ?? passwordProblem(password);
-  if (problem !== null) {
-    throw new Error(
-      `ADMIN_USERNAME or ADMIN_PASSWORD: ${REFUSAL_MESSAGES[problem]}`,
-    );
-  }
+  const { username, password } = admin;
 
   const existing = store.byUsername(username);
   const keepsHash =
@@ -123,4 +117,65 @@ export async function syncEnvAdmin(
       : `${status} the administrator the .env defines`,
   );
   return { status, changed, account: toAccount(account) };
+}
+
+/**
+ * Create the first account from the `.env`, and leave every later one alone.
+ *
+ * - With no account yet, `ADMIN_USERNAME` is created with the role `admin` and
+ * the password `ADMIN_PASSWORD`.
+ * - Once an account exists, both variables are ignored.
+ * - No account is marked as defined by the `.env`, so the password, the role
+ * and the account are changed from the Accounts page. One that `syncEnvAdmin`
+ * marked loses its mark and keeps its password.
+ * @param store - the accounts
+ * @param log - where to say what was done
+ * @param env - the environment to read
+ * @returns the account created, or null when none was
+ * @throws {Error} When the first account cannot be created from
+ * `ADMIN_USERNAME` and `ADMIN_PASSWORD`, naming them.
+ */
+export async function createFirstAdmin(
+  store: AccountDirectory,
+  log: FastifyBaseLogger,
+  env: EnvAdminEnvironment = process.env,
+): Promise<Account | null> {
+  if (store.count() > 0) {
+    store.forgetEnvAdmins();
+    return null;
+  }
+  const admin = readEnvAdmin(env);
+  if (admin === null) {
+    log.warn(NO_ACCOUNT_WARNING);
+    return null;
+  }
+  const account = await createAccount(store, { ...admin, role: 'admin' });
+  log.info(
+    { username: account.username },
+    'created the first administrator, from the .env',
+  );
+  return toAccount(account);
+}
+
+/**
+ * The administrator the `.env` names.
+ * @param env - the environment to read
+ * @returns its username and password, or null without `ADMIN_PASSWORD`
+ * @throws {Error} When either cannot be used, naming them.
+ */
+function readEnvAdmin(
+  env: EnvAdminEnvironment,
+): { username: string; password: string } | null {
+  const password = env.ADMIN_PASSWORD ?? '';
+  if (password === '') return null;
+  const username = toUsername(
+    env.ADMIN_USERNAME?.trim() || DEFAULT_ADMIN_USERNAME,
+  );
+  const problem = usernameProblem(username) ?? passwordProblem(password);
+  if (problem !== null) {
+    throw new Error(
+      `ADMIN_USERNAME or ADMIN_PASSWORD: ${REFUSAL_MESSAGES[problem]}`,
+    );
+  }
+  return { username, password };
 }

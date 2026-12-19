@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
 
-import { syncEnvAdmin } from './envAdmin.ts';
+import { createFirstAdmin, syncEnvAdmin } from './envAdmin.ts';
 import { signedInOf } from './guard.ts';
 import { accountRoutes } from './routes/accountRoutes.ts';
 import { passwordRoute } from './routes/passwordRoute.ts';
@@ -30,7 +30,7 @@ import { createSessionSetup, protectScope } from './sessionSetup.ts';
  *   accounts.protect(scope, { role: 'write' });
  *   scope.post('/samples', …);
  * }, { prefix: '/v1' });
- * await accounts.syncEnvAdmin(fastify.log);
+ * await accounts.createFirstAdmin(fastify.log);
  * ```
  * @param options - the accounts, the cookie, the key and the tokens
  * @returns the routes, the guard and the rest
@@ -83,6 +83,8 @@ export async function createServiceAccounts(
     routes,
     protect,
     signedIn: (request) => signedInOf(context, request),
+    createFirstAdmin: async (log, env) =>
+      createFirstAdmin(await context.store(), log, env),
     syncEnvAdmin: async (log, env) =>
       syncEnvAdmin(await context.store(), log, env),
     securitySchemes: setup.securitySchemes,

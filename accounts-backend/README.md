@@ -56,8 +56,8 @@ fastify.get('/v1/compounds', async (request, reply) => {
   return listCompounds({ withDrafts: signedIn !== null });
 });
 
-// At every start: the administrator ADMIN_USERNAME and ADMIN_PASSWORD define.
-await accounts.syncEnvAdmin(fastify.log);
+// The first account, from ADMIN_USERNAME and ADMIN_PASSWORD.
+await accounts.createFirstAdmin(fastify.log);
 ```
 
 List `accounts.securitySchemes` under `components.securitySchemes` of the
@@ -298,19 +298,42 @@ const accounts = await createServiceAccounts({
 
 ## The administrator of the `.env`
 
+A server calls one of two functions as it starts:
+
+- **`createFirstAdmin`** creates the first account, then leaves the accounts to
+  the Accounts page.
+- **`syncEnvAdmin`** applies the `.env` at every start.
+
+Without `ADMIN_PASSWORD` and without any account, both write one warning to the
+log: no password is ever chosen for the operator.
+
+### `createFirstAdmin`
+
+- With no account yet, it creates `ADMIN_USERNAME` (`admin` when unset) as an
+  administrator, with the password `ADMIN_PASSWORD`.
+- Once an account exists, it ignores both variables: they can leave the `.env`.
+- The account is like any other: its password is changed from the page.
+- A service moving from `syncEnvAdmin` keeps its accounts and their passwords,
+  and the account the `.env` defined can then be changed from the page.
+- **A forgotten password** is set again by another administrator, or with
+  `PATCH /users/:id` and the `ADMIN_TOKEN`.
+
+### `syncEnvAdmin`
+
 With `ADMIN_PASSWORD` set, `syncEnvAdmin` makes sure at every start that the
 account `ADMIN_USERNAME` (`admin` when unset) exists, is an administrator and
 signs in with that password. It is the one account marked as defined by the
 `.env`: the routes refuse to remove it, demote it or change its password, and
 the Accounts page says so. Its password is hashed again only when it no longer
 verifies, so a restart that keeps it keeps its sessions. Without
-`ADMIN_PASSWORD`, no account is the `.env`'s and one line of the log says so:
-no password is ever chosen for the operator.
+`ADMIN_PASSWORD`, no account is the `.env`'s and one line of the log says so.
+
+### The variables
 
 | Variable              | Means                                                                     | Unset                                                      |
 | --------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| `ADMIN_USERNAME`      | the administrator the `.env` defines                                      | `admin`                                                    |
-| `ADMIN_PASSWORD`      | its password: at every start it exists, is `admin` and signs in with it   | no account is the `.env`'s, and the log says so            |
+| `ADMIN_USERNAME`      | the administrator the `.env` creates or defines                           | `admin`                                                    |
+| `ADMIN_PASSWORD`      | its password: the first one, or the one of every start                    | no account is created, and the log says so                 |
 | `COOKIE_SECRET`       | the key sessions are signed with, `openssl rand -hex 32`                  | refused in production; elsewhere a random key, one warning |
 | `ADMIN_TOKEN`         | a bearer token for scripts, acting as an administrator                    | none taken                                                 |
 | `ADMIN_SIGN_IN_LIMIT` | sign-ins per client every fifteen minutes                                 | 10                                                         |
@@ -372,7 +395,8 @@ administrators, and none is the `.env`'s until the next start says so.
 ## From 0.1.0
 
 - `ensureFirstAccount` and `firstAccount` are gone: call
-  `accounts.syncEnvAdmin(fastify.log)` at every start instead.
+  `accounts.createFirstAdmin(fastify.log)` or
+  `accounts.syncEnvAdmin(fastify.log)` as the server starts instead.
 - `protect(scope)` lets every account through: pass `{ role: 'admin' }`, or a
   route's `config: { accountRole }`, where only administrators or writers
   belong. The account routes are an administrator's.

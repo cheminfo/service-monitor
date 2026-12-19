@@ -17,7 +17,7 @@ export interface AccountConfig {
 /**
  * Read the accounts' settings from the environment, once, as the server
  * starts, to spread into `createServiceAccounts`. `ADMIN_USERNAME` and
- * `ADMIN_PASSWORD` are read by `syncEnvAdmin` instead.
+ * `ADMIN_PASSWORD` are read by `createFirstAdmin` or `syncEnvAdmin` instead.
  *
  * ```ts
  * const accounts = await createServiceAccounts({ store, cookieName, purpose, ...readAccountConfig() });

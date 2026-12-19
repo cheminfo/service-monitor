@@ -69,6 +69,58 @@ export async function start(
 }
 
 /**
+ * A server on a store, started the way a site that takes only its first
+ * account from the .env starts.
+ * @param store - The accounts.
+ * @param env - What the .env holds.
+ * @param adminToken - The operator's token, if any.
+ * @returns The server, the account created, and what the log says.
+ */
+export async function startFirstAdmin(
+  store: AccountDirectory,
+  env: Record<string, string>,
+  adminToken?: string,
+) {
+  const accounts = await createServiceAccounts({
+    store,
+    cookieName: COOKIE,
+    purpose: PURPOSE,
+    cookieSecret: SECRET,
+    adminToken,
+    production: false,
+  });
+  const { log, lines } = recorder();
+  const created = await accounts.createFirstAdmin(log, env);
+  const app = fastify();
+  await app.register(accounts.routes, { prefix: '/v1/account' });
+  await app.ready();
+  onTestFinished(() => app.close());
+  return { app, created, lines };
+}
+
+/**
+ * Sign in to a server.
+ * @param app - The server.
+ * @param username - The account.
+ * @param password - Its password.
+ * @returns The status, and the cookies to send back.
+ */
+export async function signIn(
+  app: Awaited<ReturnType<typeof start>>['app'],
+  username: string,
+  password: string,
+): Promise<{ statusCode: number; cookies: Record<string, string> }> {
+  const response = await app.inject({
+    method: 'POST',
+    url: '/v1/account/login',
+    payload: { username, password },
+  });
+  const cookies: Record<string, string> = {};
+  for (const cookie of response.cookies) cookies[cookie.name] = cookie.value;
+  return { statusCode: response.statusCode, cookies };
+}
+
+/**
  * Whether a cookie still opens a session on a server.
  * @param app - The server.
  * @param cookie - The session's cookie.

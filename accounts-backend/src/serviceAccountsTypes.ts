@@ -12,6 +12,7 @@ import type { AccountSecuritySchemes } from './routes/schemas.ts';
 import type { AccountRole } from './rules.ts';
 import type { AccountDirectorySource } from './store/AccountDirectory.ts';
 import type { AccountRow } from './store/accountRows.ts';
+import type { Account } from './types.ts';
 
 /** How many sign-ins one client may try per fifteen minutes, unless told. */
 export const DEFAULT_SIGN_IN_LIMIT = 10;
@@ -140,8 +141,20 @@ export interface ServiceAccounts {
    */
   signedIn: (request: FastifyRequest) => Promise<SignedIn | null>;
   /**
+   * Create the first account from the `.env`, then leave the accounts to the
+   * Accounts page. Call it once, as the server starts, instead of
+   * `syncEnvAdmin`.
+   * @param log - where to say what was done
+   * @param env - the environment to read; `process.env` when left out
+   * @returns the account created, or null when none was
+   */
+  createFirstAdmin: (
+    log: FastifyBaseLogger,
+    env?: EnvAdminEnvironment,
+  ) => Promise<Account | null>;
+  /**
    * Make the administrator the `.env` defines exist, as it says. Call it once,
-   * as the server starts.
+   * as the server starts, instead of `createFirstAdmin`.
    * @param log - where to say what was done
    * @param env - the environment to read; `process.env` when left out
    * @returns what was done

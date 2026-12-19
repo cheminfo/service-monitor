@@ -36,7 +36,11 @@ export {
 } from './accounts.ts';
 export type { NewAccount } from './accounts.ts';
 export { checkSignIn, toAccount } from './signIn.ts';
-export { DEFAULT_ADMIN_USERNAME, syncEnvAdmin } from './envAdmin.ts';
+export {
+  DEFAULT_ADMIN_USERNAME,
+  createFirstAdmin,
+  syncEnvAdmin,
+} from './envAdmin.ts';
 export type { EnvAdminEnvironment, EnvAdminOutcome } from './envAdmin.ts';
 export { hashPassword, verifyPassword } from './password.ts';
 export type { VerifyLegacyHash } from './password.ts';
