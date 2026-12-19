@@ -11,8 +11,13 @@ import {
   unmountAll,
 } from '../../__tests__/dom.ts';
 import { BASE_PATH, NOW, fakeMonitor } from '../../__tests__/fixtures.ts';
+import {
+  ACCESS,
+  EVERYONE,
+  PROTON,
+} from '../../access/__tests__/accessFixtures.ts';
 import type {
-  AccessRangesResponse,
+  AddressCheckResponse,
   RequestEntry,
   RequestStatsResponse,
 } from '../../types.ts';
@@ -74,46 +79,12 @@ const REQUEST: RequestEntry = {
   path: '/v1/predict/proton',
   status: 200,
   address: '198.51.100.7',
-  rangeId: null,
+  ruleId: 3,
   access: 'allowed',
+  refusal: null,
   source: 'spinus',
   detail: { algorithm: 'spinus' },
   userAgent: null,
-};
-
-const ACCESS: AccessRangesResponse = {
-  from: NOW - 7 * 24 * HOUR,
-  to: NOW,
-  settings: {
-    mode: 'open',
-    defaultLimit: { requests: 600, windowMs: HOUR, scope: 'address' },
-    updatedAt: null,
-    changedBy: null,
-  },
-  ranges: [
-    {
-      id: 3,
-      cidr: '192.0.2.0/24',
-      label: 'Scanner',
-      policy: 'block',
-      limit: null,
-      note: '',
-      expiresAt: null,
-      createdAt: NOW - HOUR,
-      updatedAt: NOW - HOUR,
-      changedBy: 'alice',
-      counts: {
-        requests: 40,
-        clientErrors: 40,
-        serverErrors: 0,
-        durationMs: 40,
-        blocked: 40,
-        limited: 0,
-        addresses: 2,
-        lastAt: NOW - 60_000,
-      },
-    },
-  ],
 };
 
 beforeEach(() => {
@@ -165,7 +136,7 @@ test('the requests tab shows the totals, the sources, the routes and the latest 
     '420ms',
     '198.51.100.7',
     'spinus',
-    'Served',
+    'Served #3',
   ]);
 
   click(byText(host, '.monitor-link', '198.51.100.7'));
@@ -175,26 +146,26 @@ test('the requests tab shows the totals, the sources, the routes and the latest 
   expect(asked.filter((one) => one.includes('/status'))).toStrictEqual([]);
 });
 
-test('the access tab lists the ranges and the settings; a reader allowed to adds a range', async () => {
-  const posted: unknown[] = [];
-  const { fetcher } = fakeMonitor((route, query) => {
-    if (route === '/access') return ACCESS;
-    if (route === '/requests/addresses') {
-      return { from: 0, to: NOW, addresses: [] };
-    }
-    if (route === '/access/decision') {
-      return {
-        address: query.get('address'),
-        range: null,
+test('the access tab says what the rules make of an address on each route, and starts a rule', async () => {
+  const { limits } = EVERYONE.routes[0] ?? { limits: [] };
+  const checked: AddressCheckResponse = {
+    address: '203.0.113.9',
+    routes: [
+      {
+        address: '203.0.113.9',
+        route: PROTON,
+        rule: EVERYONE,
         verdict: 'limit',
-        limit: ACCESS.settings.defaultLimit,
-        reason:
-          'No range names this address, so it is held to the default 600 requests every 1 h, per address.',
-      };
-    }
-    posted.push(route);
-    return { ...ACCESS.ranges[0], id: 4 };
-  });
+        limits,
+        refusal: null,
+        reason: 'Everyone is held to 5 requests every 5 min.',
+        usage: [{ requests: 5, windowMs: 300_000, used: 2, endsAt: NOW }],
+      },
+    ],
+  };
+  const { fetcher, asked } = fakeMonitor((route) =>
+    route === '/access/decision' ? checked : answerOf(route),
+  );
   const { host } = mount(
     <ServiceMonitor
       apiBasePath={BASE_PATH}
@@ -206,18 +177,10 @@ test('the access tab lists the ranges and the settings; a reader allowed to adds
   );
   await advance();
 
-  expect(textsOf(host, '[data-testid="monitor-range"] td')).toStrictEqual([
-    '192.0.2.0/24',
-    'Scanner',
-    'Blocked',
-    '—',
-    'Never',
-    '40',
-    '40',
-    '0',
-    '2',
-    '1 minute ago',
-    '',
+  expect(textsOf(host, '.monitor-rule__name')).toStrictEqual([
+    'Everyone',
+    'Lab',
+    'Acme',
   ]);
   expect(textsOf(host, '.monitor-note')).toContain(
     'No address sent a request.',
@@ -225,28 +188,30 @@ test('the access tab lists the ranges and the settings; a reader allowed to adds
 
   typeInto(
     host.querySelector('[aria-label="Address to check"]'),
-    '203.0.113.9',
+    ' 203.0.113.9 ',
   );
   await advance();
   click(byText(host, 'button', 'Check'));
   await advance();
 
-  expect(
-    host.querySelector('[data-testid="monitor-decision"]')?.textContent,
-  ).toBe(
-    'Limited No range names this address, so it is held to the default 600 requests every 1 h, per address.',
-  );
+  expect(asked.at(-1)).toBe(`${BASE_PATH}/access/decision?address=203.0.113.9`);
+  expect(textsOf(host, '[data-testid="monitor-decision"] td')).toStrictEqual([
+    PROTON,
+    'Limited',
+    '2 of 5 / 5 min',
+    'Everyone is held to 5 requests every 5 min.',
+  ]);
 
-  click(byText(host, 'button', 'Add a range'));
+  click(byText(host, 'button', 'Add addresses'));
   await advance();
 
-  expect(document.body.textContent).toContain('Add a range');
+  expect(textsOf(document, '.bp6-dialog .bp6-heading')).toStrictEqual([
+    'Add a rule',
+  ]);
 });
 
-test('a reader who may not change the rules sees them in words, without the controls', async () => {
-  const { fetcher } = fakeMonitor((route) =>
-    route === '/access' ? ACCESS : { from: 0, to: NOW, addresses: [] },
-  );
+test('a reader who may not change the rules sees them without the controls', async () => {
+  const { fetcher } = fakeMonitor(answerOf);
   const { host } = mount(
     <ServiceMonitor
       apiBasePath={BASE_PATH}
@@ -257,9 +222,28 @@ test('a reader who may not change the rules sees them in words, without the cont
   );
   await advance();
 
-  expect(textsOf(host, 'button')).not.toContain('Add a range');
-  expect(host.querySelector('[aria-label="Remove 192.0.2.0/24"]')).toBeNull();
-  expect(textsOf(host, '.monitor-note')[0]).toBe(
-    'Every address no range names is served, at 600 / 1 h per address. Never changed.',
-  );
+  expect(textsOf(host, '.monitor-rule__name')).toHaveLength(3);
+  expect(textsOf(host, 'button')).not.toContain('Add addresses');
+  expect(host.querySelector('[aria-label="Remove Lab"]')).toBeNull();
 });
+
+/**
+ * What the routes the access tab reads answer when nothing was requested.
+ * @param route - the route
+ * @returns its answer
+ */
+function answerOf(route: string): unknown {
+  if (route === '/access') return ACCESS;
+  if (route === '/requests/refused') {
+    return {
+      from: ACCESS.from,
+      to: ACCESS.to,
+      bucket: 'hour',
+      slots: [],
+      totals: { requests: 0, addresses: 0 },
+      byRefusal: [],
+      addresses: [],
+    };
+  }
+  return { from: 0, to: NOW, addresses: [] };
+}

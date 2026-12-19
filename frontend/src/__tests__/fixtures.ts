@@ -149,6 +149,10 @@ export interface FakeMonitor {
    * Every address asked, path and query, in the order asked.
    */
   asked: string[];
+  /**
+   * Every change asked, in the order asked.
+   */
+  changed: Array<{ method: string; route: string; body: unknown }>;
 }
 
 /**
@@ -161,19 +165,30 @@ export function fakeMonitor(
   answer: (route: string, query: URLSearchParams) => unknown,
 ): FakeMonitor {
   const asked: string[] = [];
-  const fetcher: typeof fetch = async (input) => {
+  const changed: FakeMonitor['changed'] = [];
+  const fetcher: typeof fetch = async (input, init) => {
     const url = new URL(
       typeof input === 'string' ? input : '/not-a-string',
       'http://localhost',
     );
     asked.push(`${url.pathname}${url.search}`);
+    if (init?.method !== undefined && init.method !== 'GET') {
+      changed.push({
+        method: init.method,
+        route: url.pathname.slice(BASE_PATH.length),
+        body:
+          typeof init.body === 'string'
+            ? (JSON.parse(init.body) as unknown)
+            : null,
+      });
+    }
     const body: unknown = await answer(
       url.pathname.slice(BASE_PATH.length),
       url.searchParams,
     );
     return body instanceof Response ? body : Response.json(body);
   };
-  return { fetcher, asked };
+  return { fetcher, asked, changed };
 }
 
 /**

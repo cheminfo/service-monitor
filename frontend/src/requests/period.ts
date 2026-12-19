@@ -25,15 +25,20 @@ const SPANS: Readonly<Record<PeriodId, number>> = {
 };
 
 /**
+ * A period, in unix milliseconds.
+ */
+export interface PeriodBounds {
+  from: number;
+  to: number;
+}
+
+/**
  * The bounds of a period ending now.
  * @param id - the period
  * @param now - the current instant, in unix milliseconds
  * @returns its start and its end, in unix milliseconds
  */
-export function periodBounds(
-  id: PeriodId,
-  now: number,
-): { from: number; to: number } {
+export function periodBounds(id: PeriodId, now: number): PeriodBounds {
   return { from: now - SPANS[id], to: now };
 }
 

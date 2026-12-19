@@ -1,109 +1,24 @@
 /**
- * The shapes of the access rules the routes answer and take. The frontend
+ * The shapes of the access rules as the routes answer them. The frontend
  * package holds the same file.
  */
 
-import type { RequestCounts } from './requestTypes.ts';
+import type { AccessPolicy, AccessRule, RateLimit } from './accessRuleTypes.ts';
+import type { RefusalReason, RequestCounts } from './requestTypes.ts';
 
 /**
- * What a range of addresses may do: everything, a number of requests in a
- * window, or nothing.
- */
-export type AccessPolicy = 'allow' | 'limit' | 'block';
-
-/**
- * Whose requests a limit counts together: each address of the range on its
- * own, or the whole range at once.
- */
-export type RateLimitScope = 'address' | 'range';
-
-/**
- * A number of requests in a window of time.
- */
-export interface RateLimit {
-  /**
-   * The most requests counted in a window.
-   */
-  requests: number;
-  /**
-   * The window, in milliseconds.
-   */
-  windowMs: number;
-  scope: RateLimitScope;
-}
-
-/**
- * A range of addresses and its rule.
- */
-export interface AccessRange {
-  id: number;
-  /**
-   * The range, as an address and the bits of its prefix: `192.0.2.0/24`,
-   * `2001:db8::/32`. A single address is `/32`, or `/128` for IPv6.
-   */
-  cidr: string;
-  /**
-   * Who the addresses belong to.
-   */
-  label: string;
-  policy: AccessPolicy;
-  /**
-   * The limit of a `limit` range; null for the other policies.
-   */
-  limit: RateLimit | null;
-  note: string;
-  /**
-   * When the rule ends, in unix milliseconds; null when it never does.
-   */
-  expiresAt: number | null;
-  createdAt: number;
-  updatedAt: number;
-  /**
-   * Who last changed it, when the host names the reader.
-   */
-  changedBy: string | null;
-}
-
-/**
- * A range as written by an operator: everything the service does not set.
- */
-export interface AccessRangeInput {
-  cidr: string;
-  label: string;
-  policy: AccessPolicy;
-  /**
-   * Required by the `limit` policy, ignored by the others.
-   * @default null
-   */
-  limit?: RateLimit | null;
-  /**
-   * @default ''
-   */
-  note?: string;
-  /**
-   * @default null — the rule never ends
-   */
-  expiresAt?: number | null;
-}
-
-/**
- * Who may send requests when no range says.
- *
- * - `open`: every address, each held to `defaultLimit` when it is set.
- * - `listed`: only the addresses of an `allow` or `limit` range.
- */
-export type AccessMode = 'open' | 'listed';
-
-/**
- * The rules that hold for an address no range names.
+ * What is said to a refused client.
  */
 export interface AccessSettings {
-  mode: AccessMode;
   /**
-   * The limit of each address no range names, in the `open` mode; null for
-   * none. Its scope is always the address.
+   * What a refused client is told after the reason, such as where to ask for
+   * more access; null for `defaultRefusalMessage`.
    */
-  defaultLimit: RateLimit | null;
+  refusalMessage: string | null;
+  /**
+   * What the service says when the operator wrote nothing.
+   */
+  defaultRefusalMessage: string;
   /**
    * When the settings were last changed, in unix milliseconds; null before.
    */
@@ -112,24 +27,56 @@ export interface AccessSettings {
 }
 
 /**
- * Every range, each with its requests in a period, and the settings.
+ * The settings as written by an operator.
  */
-export interface AccessRangesResponse {
-  from: number;
-  to: number;
-  settings: AccessSettings;
-  ranges: Array<AccessRange & { counts: AccessRangeCounts }>;
+export interface AccessSettingsInput {
+  /**
+   * @default null — what the service says by default
+   */
+  refusalMessage?: string | null;
 }
 
 /**
- * The requests the addresses of a range sent in a period, counted for the
- * range they fall in most specifically.
+ * Every rule with its requests in a period.
  */
-export interface AccessRangeCounts extends RequestCounts {
+export interface AccessResponse {
+  from: number;
+  to: number;
+  settings: AccessSettings;
+  /**
+   * The routes the rules guard, as declared.
+   */
+  routes: string[];
+  /**
+   * The rules: everyone's, then the addresses', then the tokens', by label.
+   */
+  rules: AccessRuleView[];
+  /**
+   * The host names the rules hold, and the addresses they stand for.
+   */
+  hosts: AccessHost[];
+}
+
+/**
+ * A rule, what it was asked in a period, and what is used of its limits.
+ */
+export interface AccessRuleView extends AccessRule {
+  counts: AccessCounts;
+  /**
+   * The limits in use, for a rule whose requests count together; empty for
+   * the others.
+   */
+  usage: RouteUsage[];
+}
+
+/**
+ * The requests a rule decided in a period.
+ */
+export interface AccessCounts extends RequestCounts {
   blocked: number;
   limited: number;
   /**
-   * The addresses of the range that sent one.
+   * The addresses that sent one.
    */
   addresses: number;
   /**
@@ -139,7 +86,46 @@ export interface AccessRangeCounts extends RequestCounts {
 }
 
 /**
- * What the rules say of an address.
+ * How much of a limit is used now.
+ */
+export interface LimitUsage extends RateLimit {
+  used: number;
+  /**
+   * When the window ends, in unix milliseconds; null when none is running.
+   */
+  endsAt: number | null;
+}
+
+/**
+ * How much of a limit is used now on a route.
+ */
+export interface RouteUsage extends LimitUsage {
+  route: string;
+}
+
+/**
+ * A host name a rule holds. It is looked up again every few minutes, so a
+ * rule follows a machine whose address changes.
+ */
+export interface AccessHost {
+  host: string;
+  /**
+   * The addresses it last stood for; empty when it never resolved.
+   */
+  addresses: string[];
+  /**
+   * When it was last looked up, in unix milliseconds.
+   */
+  checkedAt: number;
+  /**
+   * Why the last lookup failed, its addresses being kept; null when it did
+   * not.
+   */
+  error: string | null;
+}
+
+/**
+ * What the rules say of a request.
  */
 export interface AccessDecision {
   /**
@@ -148,16 +134,35 @@ export interface AccessDecision {
    */
   address: string;
   /**
-   * The most specific range it falls in that has not expired, or null.
+   * The route as declared; null when none was given.
    */
-  range: AccessRange | null;
-  verdict: 'allow' | 'limit' | 'block';
+  route: string | null;
   /**
-   * The limit it is held to, for the `limit` verdict.
+   * The rule that decides; null for a token no rule knows.
    */
-  limit: RateLimit | null;
+  rule: AccessRule | null;
+  verdict: AccessPolicy;
   /**
-   * Why, in one sentence.
+   * The limits it is held to, for the `limit` verdict; empty otherwise.
+   */
+  limits: RateLimit[];
+  /**
+   * Why it is refused, for the `block` verdict; null otherwise.
+   */
+  refusal: RefusalReason | null;
+  /**
+   * Why, in one sentence for the operator: it names the rule.
    */
   reason: string;
+}
+
+/**
+ * What the rules say of an address without a token, on each route.
+ */
+export interface AddressCheckResponse {
+  /**
+   * The address, as the rules read it.
+   */
+  address: string;
+  routes: Array<AccessDecision & { route: string; usage: LimitUsage[] }>;
 }

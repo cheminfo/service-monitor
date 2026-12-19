@@ -72,7 +72,7 @@ export function SectionBody(props: SectionBodyProps) {
  * @param props - The section and the status.
  * @param props.section - Which one is on show.
  * @param props.status - What the server last answered.
- * @param onStart - Asks for a job, for a reader allowed to.
+ * @param props.onStart - Asks for a job, for a reader allowed to.
  * @returns The section.
  */
 function StatusSection(props: {

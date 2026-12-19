@@ -1,15 +1,17 @@
 import { Button, HTMLTable } from '@blueprintjs/core';
 import { formatInteger, formatRelativeTime } from 'react-cheminfo/core';
 
-import type { AccessRange, RequestAddress } from '../types.ts';
+import type { AccessRule, RequestAddress } from '../types.ts';
+
+import { RuleName } from './RuleName.tsx';
 
 /**
- * The busiest addresses, the ranges they fall in, and what adding a rule
+ * The busiest addresses, the rules they fall in, and what adding a rule
  * for one does.
  */
 export interface BusiestAddressesProps {
   addresses: readonly RequestAddress[];
-  ranges: readonly AccessRange[];
+  rules: readonly AccessRule[];
   /**
    * Starts a rule for this one address.
    * @default undefined — the addresses are read, not given rules
@@ -24,19 +26,17 @@ export interface BusiestAddressesProps {
  * @returns The table, or a note when no request came.
  */
 export function BusiestAddresses(props: BusiestAddressesProps) {
-  const { addresses, ranges, onAddRule } = props;
+  const { addresses, rules, onAddRule } = props;
   if (addresses.length === 0) {
     return <p className="monitor-note">No address sent a request.</p>;
   }
-  const labels = new Map<number, string>();
-  for (const range of ranges) labels.set(range.id, range.label);
   return (
     <div className="monitor-scroll">
       <HTMLTable compact striped className="monitor-table">
         <thead>
           <tr>
             <th>Address</th>
-            <th>Range</th>
+            <th>Rule</th>
             <th className="monitor-table__count">Requests</th>
             <th className="monitor-table__count">Refused</th>
             <th className="monitor-table__count">Over limit</th>
@@ -52,11 +52,7 @@ export function BusiestAddresses(props: BusiestAddressesProps) {
                 <code>{address.address}</code>
               </td>
               <td>
-                {address.rangeId === null ? (
-                  <span className="monitor-faint">none</span>
-                ) : (
-                  labels.get(address.rangeId)
-                )}
+                <RuleName ruleId={address.ruleId} rules={rules} />
               </td>
               <td className="monitor-table__count">
                 {formatInteger(address.requests)}

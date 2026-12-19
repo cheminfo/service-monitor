@@ -1,35 +1,36 @@
-import { Button, Callout, InputGroup, Tag } from '@blueprintjs/core';
+import { Button, Callout, HTMLTable, InputGroup, Tag } from '@blueprintjs/core';
 import { useState } from 'react';
 
 import type { MonitorClient } from '../apiClient.ts';
 import { messageOf } from '../requests/useLoaded.ts';
-import type { AccessDecision } from '../types.ts';
+import type { AddressCheckResponse } from '../types.ts';
 
-import { POLICY_TAGS } from './accessWords.ts';
+import { POLICY_TAGS, usageWords } from './accessWords.ts';
+import { routeNames } from './routeNames.ts';
 
 /**
  * Ask what the rules say of an address, before or after changing them.
  * @param props - The monitor's client.
- * @param props.client - Reads the decision.
- * @returns The field and the answer.
+ * @param props.client - Reads the decisions.
+ * @returns The field, and a line for each route.
  */
 export function AddressCheck(props: { client: MonitorClient }) {
   const { client } = props;
   const [address, setAddress] = useState('');
-  const [decision, setDecision] = useState<AccessDecision>();
+  const [checked, setChecked] = useState<AddressCheckResponse>();
   const [error, setError] = useState<string>();
   const check = async () => {
     setError(undefined);
     try {
-      setDecision(await client.accessDecision(address.trim()));
+      setChecked(await client.checkAddress(address.trim()));
     } catch (error_: unknown) {
-      setDecision(undefined);
+      setChecked(undefined);
       setError(messageOf(error_));
     }
   };
 
   return (
-    <div className="monitor-check-address">
+    <>
       <form
         className="monitor-filters"
         onSubmit={(event) => {
@@ -51,14 +52,7 @@ export function AddressCheck(props: { client: MonitorClient }) {
           disabled={!address.trim()}
         />
       </form>
-      {decision !== undefined && (
-        <p className="monitor-note" data-testid="monitor-decision">
-          <Tag minimal intent={POLICY_TAGS[decision.verdict].intent}>
-            {POLICY_TAGS[decision.verdict].text}
-          </Tag>{' '}
-          {decision.reason}
-        </p>
-      )}
+      {checked !== undefined && <Decisions checked={checked} />}
       {error !== undefined && (
         <Callout
           intent="danger"
@@ -68,6 +62,51 @@ export function AddressCheck(props: { client: MonitorClient }) {
           {error}
         </Callout>
       )}
+    </>
+  );
+}
+
+/**
+ * What an address may send on each route, what it used, and which rule says
+ * so.
+ * @param props - The answer.
+ * @param props.checked - The decisions, route by route.
+ * @returns The table, or a note when no route is guarded.
+ */
+function Decisions(props: { checked: AddressCheckResponse }) {
+  const { routes } = props.checked;
+  if (routes.length === 0) {
+    return <p className="monitor-note">No route is guarded.</p>;
+  }
+  const guarded: string[] = [];
+  for (const { route } of routes) guarded.push(route);
+  const nameOf = routeNames(guarded);
+  return (
+    <div className="monitor-scroll">
+      <HTMLTable compact striped className="monitor-table">
+        <thead>
+          <tr>
+            <th>Route</th>
+            <th>Rule</th>
+            <th>Used now</th>
+            <th>Why</th>
+          </tr>
+        </thead>
+        <tbody>
+          {routes.map(({ route, verdict, usage, reason }) => (
+            <tr key={route} data-testid="monitor-decision">
+              <td title={route}>{nameOf(route)}</td>
+              <td>
+                <Tag minimal intent={POLICY_TAGS[verdict].intent}>
+                  {POLICY_TAGS[verdict].text}
+                </Tag>
+              </td>
+              <td className="monitor-nowrap">{usageWords(usage)}</td>
+              <td>{reason}</td>
+            </tr>
+          ))}
+        </tbody>
+      </HTMLTable>
     </div>
   );
 }

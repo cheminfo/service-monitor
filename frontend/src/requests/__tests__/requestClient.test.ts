@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 
 import { createMonitorClient } from '../../apiClient.ts';
+import type { AccessRuleInput } from '../../types.ts';
 
 interface Asked {
   url: string;
@@ -33,15 +34,15 @@ function recordingClient(answer: (url: string) => Response) {
 test('the statistics, the busiest addresses and the rules are read with their period', async () => {
   const { client, asked } = recordingClient(() => Response.json({}));
 
-  await client.requestStats({ from: 100, to: 200, rangeId: 3 });
+  await client.requestStats({ from: 100, to: 200, ruleId: 3 });
   await client.requestAddresses({ from: 100, to: 200, limit: 20 });
   await client.access({ from: 100, to: 200 });
-  await client.accessDecision('2001:db8::1');
+  await client.checkAddress('2001:db8::1');
   await client.requests({ source: '', access: 'blocked' });
 
   expect(asked).toStrictEqual([
     {
-      url: '/v1/monitor/requests/stats?from=100&to=200&rangeId=3',
+      url: '/v1/monitor/requests/stats?from=100&to=200&ruleId=3',
       method: 'GET',
       body: null,
     },
@@ -64,32 +65,33 @@ test('the statistics, the busiest addresses and the rules are read with their pe
   ]);
 });
 
-test('a range is added, changed and removed, and a removal answers nothing', async () => {
+test('a rule is added, changed and removed, and a removal answers nothing', async () => {
   const { client, asked } = recordingClient((url) =>
-    url.endsWith('/ranges/7') && asked.at(-1)?.method === 'DELETE'
+    url.endsWith('/rules/7') && asked.at(-1)?.method === 'DELETE'
       ? new Response(null, { status: 204 })
       : Response.json({ id: 7 }),
   );
-  const input = {
-    cidr: '192.0.2.0/24',
+  const input: AccessRuleInput = {
+    kind: 'addresses',
     label: 'Lab',
-    policy: 'allow' as const,
+    addresses: ['192.0.2.0/24'],
+    routes: [{ route: null, policy: 'allow' }],
   };
 
-  await expect(client.addRange(input)).resolves.toStrictEqual({ id: 7 });
-  await expect(client.changeRange(7, input)).resolves.toStrictEqual({ id: 7 });
-  await expect(client.removeRange(7)).resolves.toBeUndefined();
+  await expect(client.addRule(input)).resolves.toStrictEqual({ id: 7 });
+  await expect(client.changeRule(7, input)).resolves.toStrictEqual({ id: 7 });
+  await expect(client.removeRule(7)).resolves.toBeUndefined();
 
-  await client.changeAccessSettings({ mode: 'listed', defaultLimit: null });
+  await client.changeAccessSettings({ refusalMessage: 'Ask us.' });
 
   expect(asked).toStrictEqual([
-    { url: '/v1/monitor/access/ranges', method: 'POST', body: input },
-    { url: '/v1/monitor/access/ranges/7', method: 'PUT', body: input },
-    { url: '/v1/monitor/access/ranges/7', method: 'DELETE', body: null },
+    { url: '/v1/monitor/access/rules', method: 'POST', body: input },
+    { url: '/v1/monitor/access/rules/7', method: 'PUT', body: input },
+    { url: '/v1/monitor/access/rules/7', method: 'DELETE', body: null },
     {
       url: '/v1/monitor/access/settings',
       method: 'PUT',
-      body: { mode: 'listed', defaultLimit: null },
+      body: { refusalMessage: 'Ask us.' },
     },
   ]);
 });
@@ -97,14 +99,21 @@ test('a range is added, changed and removed, and a removal answers nothing', asy
 test('a refused change says the server sentence', async () => {
   const { client } = recordingClient(() =>
     Response.json(
-      { message: '192.0.2.0/24 already has a rule: change that one.' },
+      {
+        message: '192.0.2.0/24 is already in the rule "Lab": change that one.',
+      },
       { status: 409 },
     ),
   );
 
   await expect(
-    client.addRange({ cidr: '192.0.2.0/24', label: 'Lab', policy: 'block' }),
+    client.addRule({
+      kind: 'addresses',
+      label: 'Scanner',
+      addresses: ['192.0.2.0/24'],
+      routes: [{ route: null, policy: 'block' }],
+    }),
   ).rejects.toThrow(
-    '/v1/monitor/access/ranges answered 409: 192.0.2.0/24 already has a rule: change that one.',
+    '/v1/monitor/access/rules answered 409: 192.0.2.0/24 is already in the rule "Lab": change that one.',
   );
 });

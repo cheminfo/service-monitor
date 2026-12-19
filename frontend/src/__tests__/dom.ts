@@ -82,14 +82,35 @@ export function click(element: Element | null | undefined): void {
  * @param input - the field
  * @param value - what it now holds
  */
-export function typeInto(input: HTMLInputElement | null, value: string): void {
+export function typeInto(
+  input: HTMLInputElement | HTMLTextAreaElement | null,
+  value: string,
+): void {
   if (input === null) throw new Error('there is no field to type into');
+  const { prototype } =
+    input instanceof HTMLInputElement ? HTMLInputElement : HTMLTextAreaElement;
+  act(() => {
+    Object.getOwnPropertyDescriptor(prototype, 'value')?.set?.call(
+      input,
+      value,
+    );
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+/**
+ * Pick an option of a select, as React hears it.
+ * @param select - the select
+ * @param value - the option's value
+ */
+export function pick(select: HTMLSelectElement | null, value: string): void {
+  if (select === null) throw new Error('there is no select to pick from');
   act(() => {
     Object.getOwnPropertyDescriptor(
-      HTMLInputElement.prototype,
+      HTMLSelectElement.prototype,
       'value',
-    )?.set?.call(input, value);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
+    )?.set?.call(select, value);
+    select.dispatchEvent(new Event('change', { bubbles: true }));
   });
 }
 

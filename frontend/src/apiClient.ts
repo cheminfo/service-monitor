@@ -1,14 +1,17 @@
 import type {
+  RefusalsQuery,
   RequestFilters,
   RequestStatsQuery,
 } from './requests/requestSearch.ts';
 import { requestsSearch, searchOf } from './requests/requestSearch.ts';
 import type {
-  AccessDecision,
-  AccessRange,
-  AccessRangeInput,
-  AccessRangesResponse,
+  AccessResponse,
+  AccessRule,
+  AccessRuleInput,
   AccessSettings,
+  AccessSettingsInput,
+  AddressCheckResponse,
+  CreatedAccessRule,
   HostMetrics,
   JobRequestResponse,
   JobsResponse,
@@ -17,6 +20,7 @@ import type {
   LogsResponse,
   MonitorStatus,
   ProcessesResponse,
+  RefusalsResponse,
   RequestAddressesResponse,
   RequestStatsResponse,
   RequestsResponse,
@@ -118,19 +122,22 @@ export function createMonitorClient(
       request<RequestAddressesResponse>(
         `/requests/addresses?${searchOf(period)}`,
       ),
+    refusals: (query: RefusalsQuery = {}) =>
+      request<RefusalsResponse>(`/requests/refused?${searchOf({ ...query })}`),
     access: (period: { from?: number; to?: number } = {}) =>
-      request<AccessRangesResponse>(`/access?${searchOf(period)}`),
-    accessDecision: (address: string) =>
-      request<AccessDecision>(`/access/decision?${searchOf({ address })}`),
-    addRange: (input: AccessRangeInput) =>
-      request<AccessRange>('/access/ranges', sending('POST', input)),
-    changeRange: (id: number, input: AccessRangeInput) =>
-      request<AccessRange>(`/access/ranges/${id}`, sending('PUT', input)),
-    removeRange: (id: number) =>
-      request<undefined>(`/access/ranges/${id}`, { method: 'DELETE' }),
-    changeAccessSettings: (
-      settings: Pick<AccessSettings, 'mode' | 'defaultLimit'>,
-    ) => request<AccessSettings>('/access/settings', sending('PUT', settings)),
+      request<AccessResponse>(`/access?${searchOf(period)}`),
+    checkAddress: (address: string) =>
+      request<AddressCheckResponse>(
+        `/access/decision?${searchOf({ address })}`,
+      ),
+    addRule: (input: AccessRuleInput) =>
+      request<CreatedAccessRule>('/access/rules', sending('POST', input)),
+    changeRule: (id: number, input: AccessRuleInput) =>
+      request<AccessRule>(`/access/rules/${id}`, sending('PUT', input)),
+    removeRule: (id: number) =>
+      request<undefined>(`/access/rules/${id}`, { method: 'DELETE' }),
+    changeAccessSettings: (settings: AccessSettingsInput) =>
+      request<AccessSettings>('/access/settings', sending('PUT', settings)),
   };
 }
 

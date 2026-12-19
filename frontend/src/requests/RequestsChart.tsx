@@ -1,11 +1,20 @@
 import { useMemo, useRef, useState } from 'react';
-import { chartSeriesColor, formatInteger } from 'react-cheminfo/core';
+import {
+  chartSeriesColor,
+  chartValuesExtent,
+  formatInteger,
+} from 'react-cheminfo/core';
 import type { ChartSeries, ChartTrackEvent } from 'react-cheminfo/ui';
 import { TrackedLineChart, useContainerSize } from 'react-cheminfo/ui';
 
-import type { RequestGroup, RequestStatsResponse } from '../types.ts';
+import type { RequestBucket, RequestGroup } from '../types.ts';
 
 import { groupName, slotLabels } from './period.ts';
+
+/**
+ * What a line of the chart is drawn from.
+ */
+export type ChartedGroup = Pick<RequestGroup, 'key' | 'requests' | 'counts'>;
 
 /**
  * What a chart of requests draws.
@@ -14,11 +23,16 @@ export interface RequestsChartProps {
   /**
    * The statistics: their slots and how they are cut.
    */
-  stats: RequestStatsResponse;
+  stats: { slots: number[]; bucket: RequestBucket };
   /**
    * The groups drawn, a line each, in the order of their colours.
    */
-  groups: readonly RequestGroup[];
+  groups: readonly ChartedGroup[];
+  /**
+   * What a group is called.
+   * @default groupName
+   */
+  nameOf?: (key: string) => string;
   /**
    * What a screen reader is told the chart shows.
    */
@@ -36,7 +50,7 @@ export interface RequestsChartProps {
  * @returns The chart, or a note when no request came in the period.
  */
 export function RequestsChart(props: RequestsChartProps) {
-  const { stats, groups, label, height = 220 } = props;
+  const { stats, groups, nameOf = groupName, label, height = 220 } = props;
   const container = useRef<HTMLDivElement>(null);
   const { width } = useContainerSize(container);
   const [tracked, setTracked] = useState<ChartTrackEvent | null>(null);
@@ -47,16 +61,17 @@ export function RequestsChart(props: RequestsChartProps) {
   const series = useMemo(() => {
     const lines = new Array<ChartSeries>(groups.length);
     for (let index = 0; index < groups.length; index++) {
-      const group = groups[index] as RequestGroup;
+      const group = groups[index] as ChartedGroup;
       lines[index] = {
         id: group.key,
-        label: groupName(group.key),
+        label: nameOf(group.key),
         values: group.counts,
         color: chartSeriesColor(index),
       };
     }
     return lines;
-  }, [groups]);
+  }, [groups, nameOf]);
+  const most = useMemo(() => largestCount(groups), [groups]);
 
   if (groups.length === 0) {
     return <p className="monitor-note">No request came in this period.</p>;
@@ -70,6 +85,7 @@ export function RequestsChart(props: RequestsChartProps) {
           width={width}
           height={height}
           label={label}
+          y={{ domain: [0, most] }}
           onTrack={setTracked}
         />
       )}
@@ -90,6 +106,19 @@ export function RequestsChart(props: RequestsChartProps) {
       <p className="monitor-note">{readout(tracked)}</p>
     </div>
   );
+}
+
+/**
+ * The most requests of one group in one slot.
+ * @param groups - the groups
+ * @returns the count, 1 at least so the axis has a height
+ */
+function largestCount(groups: readonly ChartedGroup[]): number {
+  let extent = { min: 0, max: 1 };
+  for (const { counts } of groups) {
+    extent = chartValuesExtent(counts, { into: extent });
+  }
+  return extent.max;
 }
 
 /**

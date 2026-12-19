@@ -97,21 +97,29 @@ export function RequestList(props: RequestListProps) {
           filters={filters}
           onChange={change}
         />
-        {(filters.address ?? filters.route) !== undefined && (
+        {(filters.address ?? filters.route ?? filters.ruleId) !== undefined && (
           <Button
             size="small"
             variant="minimal"
             icon="cross"
-            text="Every address and route"
+            text="Every address, rule and route"
             onClick={() => {
               setAddress('');
-              change({ ...filters, address: undefined, route: undefined });
+              change({
+                ...filters,
+                address: undefined,
+                ruleId: undefined,
+                route: undefined,
+              });
             }}
           />
         )}
       </form>
       {filters.route !== undefined && (
         <p className="monitor-note">Only {filters.route}.</p>
+      )}
+      {filters.ruleId !== undefined && (
+        <p className="monitor-note">Only rule #{filters.ruleId}.</p>
       )}
       {error !== undefined && (
         <Callout
@@ -129,6 +137,7 @@ export function RequestList(props: RequestListProps) {
           setAddress(picked);
           change({ ...filters, address: picked });
         }}
+        onRule={(ruleId) => change({ ...filters, ruleId })}
       />
       {olderError !== undefined && (
         <Callout

@@ -1,0 +1,125 @@
+import {
+  Button,
+  Callout,
+  Dialog,
+  DialogBody,
+  DialogFooter,
+  InputGroup,
+} from '@blueprintjs/core';
+import { useState } from 'react';
+import { HelpIcon } from 'react-cheminfo/ui';
+
+import { messageOf } from '../requests/useLoaded.ts';
+import type { AccessRuleInput } from '../types.ts';
+
+import { RouteLimitsFields } from './RouteLimitsFields.tsx';
+import { RuleFields } from './RuleFields.tsx';
+import type { EditedRule } from './ruleDraft.ts';
+import { draftOfRule, ruleOfDraft } from './ruleDraft.ts';
+
+/**
+ * What the dialog edits, and what it calls to keep it.
+ */
+export interface RuleDialogProps {
+  edited: EditedRule;
+  /**
+   * The routes the rules guard.
+   */
+  routes: readonly string[];
+  /**
+   * Keep the rule: rejects with the server's sentence when it refuses.
+   */
+  onSave: (input: AccessRuleInput) => Promise<unknown>;
+  onClose: () => void;
+}
+
+/**
+ * A dialog to add a rule or change one: whose requests it names, and how many
+ * it lets through on each route. It stays open and says why when the rule is
+ * not kept.
+ * @param props - See {@link RuleDialogProps}.
+ * @returns The dialog, open.
+ */
+export function RuleDialog(props: RuleDialogProps) {
+  const { edited, routes, onSave, onClose } = props;
+  const [draft, setDraft] = useState(() => draftOfRule(edited, routes));
+  const [error, setError] = useState<string>();
+  const [isSaving, setIsSaving] = useState(false);
+  const save = () => {
+    const rule = ruleOfDraft(draft, edited, Date.now());
+    if (typeof rule === 'string') {
+      setError(rule);
+      return;
+    }
+    setError(undefined);
+    setIsSaving(true);
+    onSave(rule).then(onClose, (error_: unknown) => {
+      setIsSaving(false);
+      setError(messageOf(error_));
+    });
+  };
+  return (
+    <Dialog
+      isOpen
+      className="monitor-rule-dialog"
+      title={titleOf(edited)}
+      onClose={onClose}
+    >
+      <DialogBody>
+        <div className="monitor-form">
+          {draft.kind !== 'everyone' && (
+            <RuleFields draft={draft} onChange={setDraft} edited={edited} />
+          )}
+          <label htmlFor="rule-note">Note</label>
+          <InputGroup
+            size="small"
+            id="rule-note"
+            value={draft.note}
+            onValueChange={(note) => setDraft({ ...draft, note })}
+          />
+        </div>
+        <h4 className="monitor-form__label">
+          The most requests served
+          <HelpIcon
+            content={{
+              title: 'Limits',
+              body: (
+                <>
+                  <p>Every number of a row holds. A blank field is no limit.</p>
+                  <p>
+                    Each route is counted alone: 5 in 5 min is 5 on every one.
+                  </p>
+                  <p>A window starts with the first request counted in it.</p>
+                </>
+              ),
+            }}
+          />
+        </h4>
+        <RouteLimitsFields draft={draft} onChange={setDraft} />
+        {error !== undefined && (
+          <Callout intent="danger" icon="error" title="The rule was not kept">
+            {error}
+          </Callout>
+        )}
+      </DialogBody>
+      <DialogFooter
+        actions={
+          <>
+            <Button text="Cancel" onClick={onClose} />
+            <Button
+              intent="primary"
+              text="Save"
+              loading={isSaving}
+              onClick={save}
+            />
+          </>
+        }
+      />
+    </Dialog>
+  );
+}
+
+function titleOf(edited: EditedRule): string {
+  if ('id' in edited) return `Change ${edited.label}`;
+  return edited.kind === 'token' ? 'Create a token' : 'Add a rule';
+}

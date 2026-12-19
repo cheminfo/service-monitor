@@ -9,6 +9,11 @@ export interface RequestFilters {
    */
   address?: string;
   /**
+   * Only those this access rule decided on.
+   * @default undefined — every one
+   */
+  ruleId?: number;
+  /**
    * @default undefined — every route
    */
   route?: string;
@@ -61,15 +66,34 @@ export interface RequestStatsQuery {
    */
   route?: string;
   /**
-   * Only the addresses this range holds most specifically, by the day.
+   * Only those this access rule decided on, by the day.
    * @default undefined
    */
-  rangeId?: number;
+  ruleId?: number;
   /**
    * Only this address, by the day.
    * @default undefined
    */
   address?: string;
+}
+
+/**
+ * Which refusals a reader asks for.
+ */
+export interface RefusalsQuery extends Pick<
+  RequestStatsQuery,
+  'from' | 'to' | 'bucket'
+> {
+  /**
+   * Only this address.
+   * @default undefined
+   */
+  address?: string;
+  /**
+   * The most addresses listed, the most refused first.
+   * @default 50
+   */
+  limit?: number;
 }
 
 /**

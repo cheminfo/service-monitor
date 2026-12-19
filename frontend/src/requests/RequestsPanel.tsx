@@ -8,6 +8,7 @@ import {
 import { useCallback, useState } from 'react';
 import { formatDuration, formatInteger } from 'react-cheminfo/core';
 
+import { accessWords } from '../access/accessWords.ts';
 import type { MonitorClient } from '../apiClient.ts';
 import type { RequestStatsResponse } from '../types.ts';
 
@@ -97,6 +98,7 @@ export function RequestsPanel(props: { client: MonitorClient }) {
                   ? stats.byAccess
                   : stats.byRoute
             }
+            nameOf={groupBy === 'access' ? accessWords : undefined}
             label={CHART_LABELS[groupBy]}
           />
           <RouteTotals

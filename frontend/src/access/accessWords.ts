@@ -3,9 +3,12 @@ import type { Intent } from '@blueprintjs/core';
 import { spellInterval } from '../jobs/jobWords.ts';
 import type {
   AccessPolicy,
-  RateLimit,
+  AccessRuleView,
+  LimitUsage,
+  RefusalReason,
   RequestAccess,
   RequestEntry,
+  RouteRule,
 } from '../types.ts';
 
 /**
@@ -14,9 +17,9 @@ import type {
 export const POLICY_TAGS: Readonly<
   Record<AccessPolicy, { text: string; intent: Intent }>
 > = {
-  allow: { text: 'Allowed', intent: 'success' },
+  allow: { text: 'Unlimited', intent: 'success' },
   limit: { text: 'Limited', intent: 'warning' },
-  block: { text: 'Blocked', intent: 'danger' },
+  block: { text: 'Refused', intent: 'danger' },
 };
 
 /**
@@ -30,26 +33,67 @@ export const ACCESS_TAGS: Readonly<
   blocked: { text: 'Refused', intent: 'danger' },
 };
 
-/**
- * The windows a limit is counted over, the shortest first.
- */
-export const LIMIT_WINDOWS: ReadonlyArray<{ windowMs: number; title: string }> =
-  [
-    { windowMs: 60_000, title: 'minute' },
-    { windowMs: 600_000, title: '10 minutes' },
-    { windowMs: 3_600_000, title: 'hour' },
-    { windowMs: 86_400_000, title: 'day' },
-  ];
+const REFUSALS: Readonly<Record<RefusalReason, string>> = {
+  blocked: 'Address refused',
+  unlisted: 'Everyone refused',
+  limit: 'Over its limit',
+  tokenRefused: 'Token refused',
+};
 
 /**
- * A limit, in a table cell: `100 / 1 h per address`.
- * @param limit - the limit, or null for none
- * @returns its words; `—` when there is none
+ * Why a request was refused, in words.
+ * @param key - the reason
+ * @returns its words; the key itself when it is not a reason known here
  */
-export function limitWords(limit: RateLimit | null): string {
-  if (limit === null) return '—';
-  const scope = limit.scope === 'range' ? 'for the range' : 'per address';
-  return `${limit.requests} / ${spellInterval(limit.windowMs)} ${scope}`;
+export function refusalWords(key: string): string {
+  return REFUSALS[key as RefusalReason] ?? key;
+}
+
+/**
+ * What the rules did with requests, in words.
+ * @param key - the access of a group of requests
+ * @returns its words; the key itself when it is not one known here
+ */
+export function accessWords(key: string): string {
+  return ACCESS_TAGS[key as RequestAccess]?.text ?? key;
+}
+
+/**
+ * How much of each limit is used, in a table cell: `12 of 100 / 1 h`.
+ * @param usage - the limits and their use
+ * @returns the words; `—` when there is no limit
+ */
+export function usageWords(usage: readonly LimitUsage[]): string {
+  if (usage.length === 0) return '—';
+  const parts: string[] = [];
+  for (const { used, requests, windowMs } of usage) {
+    parts.push(`${used} of ${requests} / ${spellInterval(windowMs)}`);
+  }
+  return parts.join(', ');
+}
+
+/**
+ * How much of a limit is used now, by a rule whose requests count together.
+ * @param rule - the rule
+ * @param row - what it allows on a route; a null route is every one it does not name
+ * @param windowMs - the window of the limit
+ * @returns the most used on one route; 0 when none is
+ */
+export function usedOf(
+  rule: Pick<AccessRuleView, 'routes' | 'usage'>,
+  row: RouteRule,
+  windowMs: number,
+): number {
+  const named = new Set<string | null>();
+  for (const { route } of rule.routes) named.add(route);
+  let most = 0;
+  for (const usage of rule.usage) {
+    if (usage.windowMs !== windowMs) continue;
+    const isOfRow =
+      row.route === null ? !named.has(usage.route) : row.route === usage.route;
+    if (isOfRow && usage.used > most) most = usage.used;
+  }
+  return most;
 }
 
 /**
