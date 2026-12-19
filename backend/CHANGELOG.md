@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-backend-v0.4.0...service-monitor-backend-v0.5.0) (2026-12-19)
+
+
+### Features
+
+* **backend:** guard a part of a route apart, and let it need a token ([59b5464](https://github.com/cheminfo/service-monitor/commit/59b5464100d9954cc8a9c3171122a0223b835fb0))
+
 ## [0.4.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-backend-v0.3.0...service-monitor-backend-v0.4.0) (2026-12-19)
 
 
