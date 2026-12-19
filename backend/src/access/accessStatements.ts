@@ -69,11 +69,13 @@ export function prepareAccessStatements(database: DatabaseSync) {
     removeRule: prepare<never>(
       "DELETE FROM access_rules WHERE id = ? AND kind != 'everyone'",
     ),
-    routes: prepare<{ route: string }>(
-      'SELECT route FROM access_routes ORDER BY route',
+    routes: prepare<{ route: string; needsToken: 0 | 1 }>(
+      'SELECT route, needsToken FROM access_routes ORDER BY route',
     ),
     declareRoute: prepare<never>(
-      'INSERT INTO access_routes (route) VALUES (?) ON CONFLICT DO NOTHING',
+      `INSERT INTO access_routes (route, needsToken) VALUES (?, ?)
+       ON CONFLICT DO UPDATE SET needsToken = excluded.needsToken
+       WHERE needsToken != excluded.needsToken`,
     ),
     hosts: prepare<HostRow>(
       'SELECT host, addresses, checkedAt, error FROM access_hosts ORDER BY host',

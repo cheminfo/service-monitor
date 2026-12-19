@@ -2,7 +2,7 @@ import type { AccessDecision, AccessRule, RefusalReason } from '../types.ts';
 
 import { parseAddress } from './addressRange.ts';
 import type { RuleSet } from './ruleSet.ts';
-import { hasEnded, routeRuleOf } from './ruleSet.ts';
+import { hasEnded, routeRuleOf, tokenRouteRuleOf } from './ruleSet.ts';
 import { spellLimits } from './spellLimits.ts';
 
 /**
@@ -33,6 +33,9 @@ export interface AccessQuestion {
  *   addresses is refused, whatever the address may do without it.
  * - The rules naming its address, the most specific range first.
  * - Everyone's.
+ *
+ * On a route that needs a token, the last two count only when they name the
+ * route: "every route" does not open it, and without such a rule it is refused.
  * @param rules - the rules
  * @param question - the request
  * @param now - the current instant, in unix milliseconds
@@ -45,7 +48,11 @@ export function decisionFor(
 ): AccessDecision {
   const { address, route = null, tokenHash } = question;
   const parsed = parseAddress(address);
-  const about = { address: parsed?.toString() ?? address, route };
+  const about = {
+    address: parsed?.toString() ?? address,
+    route,
+    needsToken: route !== null && rules.tokenRoutes.has(route),
+  };
   if (tokenHash !== undefined) {
     const rule = rules.tokens.get(tokenHash) ?? null;
     const name = `The token "${rule?.label}"`;
@@ -63,16 +70,24 @@ export function decisionFor(
     const decision = decisionOf(about, rule);
     if (decision !== undefined) return decision;
   }
-  for (const rule of rules.namedBy(parsed, now)) {
+  const named = rules.namedBy(parsed, now);
+  for (const rule of [...named, rules.everyone]) {
     const decision = decisionOf(about, rule);
     if (decision !== undefined) return decision;
   }
-  const decision = decisionOf(about, rules.everyone);
-  if (decision === undefined) throw new Error('everyone has a rule everywhere');
-  return decision;
+  if (!about.needsToken) throw new Error('everyone has a rule everywhere');
+  const [rule = rules.everyone] = named;
+  return refused(about, rule, 'unlisted', 'This route needs a token.');
 }
 
-type About = Pick<AccessDecision, 'address' | 'route'>;
+interface About {
+  address: string;
+  route: string | null;
+  /**
+   * Whether the route needs a token.
+   */
+  needsToken: boolean;
+}
 
 const REFUSALS: Readonly<Record<AccessRule['kind'], RefusalReason>> = {
   everyone: 'unlisted',
@@ -90,7 +105,11 @@ function decisionOf(
   about: About,
   rule: AccessRule,
 ): AccessDecision | undefined {
-  const said = routeRuleOf(rule, about.route);
+  const { address, route, needsToken } = about;
+  const said =
+    needsToken && route !== null
+      ? tokenRouteRuleOf(rule, route)
+      : routeRuleOf(rule, route);
   if (said === undefined) return undefined;
   const name = {
     everyone: 'No rule names this address: everyone',
@@ -103,7 +122,8 @@ function decisionOf(
   const isLimited = said.policy === 'limit';
   const scope = rule.limitScope === 'address' ? 'each address' : 'all together';
   return {
-    ...about,
+    address,
+    route,
     rule,
     verdict: said.policy,
     limits: said.limits,
@@ -120,5 +140,14 @@ function refused(
   refusal: RefusalReason,
   reason: string,
 ): AccessDecision {
-  return { ...about, rule, verdict: 'block', limits: [], refusal, reason };
+  const { address, route } = about;
+  return {
+    address,
+    route,
+    rule,
+    verdict: 'block',
+    limits: [],
+    refusal,
+    reason,
+  };
 }

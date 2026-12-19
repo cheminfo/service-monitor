@@ -28,6 +28,10 @@ export interface RequestState {
    * When it arrived, in unix milliseconds.
    */
   at: number;
+  /**
+   * The route it was judged on, or the part of it; null before.
+   */
+  route: string | null;
   access: RequestAccess;
   ruleId: number | null;
   refusal: RefusalReason | null;
@@ -47,6 +51,7 @@ export function requestState(request: FastifyRequest): RequestState {
   if (state === undefined) {
     state = {
       at: Date.now(),
+      route: null,
       access: 'allowed',
       ruleId: null,
       refusal: null,

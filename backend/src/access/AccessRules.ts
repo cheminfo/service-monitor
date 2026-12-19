@@ -64,9 +64,16 @@ export class AccessRules {
   /**
    * Keep the routes a server guards, as it starts.
    * @param routes - the routes, as declared
+   * @param tokenRoutes - those that need a token
    */
-  declareRoutes(routes: Iterable<string>): void {
-    for (const route of routes) this.#statements.declareRoute.run(route);
+  declareRoutes(
+    routes: Iterable<string>,
+    tokenRoutes: ReadonlySet<string> = new Set(),
+  ): void {
+    for (const route of routes) {
+      this.#statements.declareRoute.run(route, tokenRoutes.has(route) ? 1 : 0);
+    }
+    this.#forget();
   }
 
   /**
@@ -156,7 +163,12 @@ export class AccessRules {
     if (known !== undefined && now - known.readAt < this.#refreshMs) {
       return known.set;
     }
+    const tokenRoutes = new Set<string>();
+    for (const { route, needsToken } of this.#statements.routes.all()) {
+      if (needsToken === 1) tokenRoutes.add(route);
+    }
     const set = new RuleSet({
+      tokenRoutes,
       rules: this.rules.list(),
       tokens: this.rules.byTokenHash(),
       hosts: this.hosts.list(),

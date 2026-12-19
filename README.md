@@ -62,6 +62,10 @@ the monitor's routes with the accounts.
   comes from another address is refused.
 - **Each route is counted alone**, for each address or for all the rule names
   together. An IPv6 client is counted by its /64.
+- **A part of a route may have its own rule.** The host names what a parameter
+  asks for, such as a costly algorithm: the operator sees it beside the routes,
+  and it is judged, counted and recorded apart from them. It may need a token:
+  the known addresses are then refused as any other.
 - **A list holds ranges and host names.** A host name is looked up every five
   minutes, so its rule follows a machine whose address changes; its last
   addresses stay when a lookup fails.
@@ -234,6 +238,36 @@ await fastify.register(async (scope) => {
   });
 });
 ```
+
+`parts` gives a parameter of a route its own rule. Such a name is used as any
+route: in `initialRules`, in the Access tab, in the statistics. A rule on the
+route itself says nothing of its parts.
+
+```ts
+guardAccess(scope, {
+  store,
+  parts: {
+    names: ['/predict?mode=full'],
+    // Read once the query and the body are validated.
+    partOf: (request) =>
+      request.query.mode === 'full' ? '/predict?mode=full' : undefined,
+  },
+  initialRules: [
+    {
+      kind: 'everyone',
+      routes: [
+        { route: null, policy: 'allow' },
+        { route: '/predict?mode=full', policy: 'block' },
+      ],
+    },
+  ],
+});
+```
+
+With `needsToken: true`, the parts are closed until somebody opens them, in a
+database written before too. A token opens those its rule covers; a rule for
+addresses or for everyone opens only those it names, so "every route" is not
+enough. Any other request is answered 401.
 
 A refused client gets `{ statusCode, error, message, refusal }`: why in one
 sentence then the refusal text, and the reason as a word.

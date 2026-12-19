@@ -23,19 +23,23 @@ export interface RefusalReply {
 }
 
 /**
- * The answer to a request the rules refuse: 403 for an address, 401 for a
- * token. It says nothing of the rule, whose label and note are the operator's
- * own.
+ * The answer to a request the rules refuse. It says nothing of the rule, whose
+ * label and note are the operator's own.
+ *
+ * - 403 for an address.
+ * - 401 for a token, and for an address on a route that needs a token.
  * @param decision - the decision, of the `block` verdict
  * @param text - what the operator tells a refused client
+ * @param needsToken - whether the route needs a token
  * @returns the answer
  */
 export function blockedReply(
   decision: AccessDecision,
   text: string,
+  needsToken: boolean,
 ): RefusalReply {
   const refusal = decision.refusal ?? 'blocked';
-  const isToken = refusal === 'tokenRefused';
+  const isToken = refusal === 'tokenRefused' || needsToken;
   const statusCode = isToken ? 401 : 403;
   return {
     statusCode,
@@ -43,7 +47,7 @@ export function blockedReply(
     body: {
       statusCode,
       error: isToken ? 'Unauthorized' : 'Forbidden',
-      message: `${sentenceOf(refusal, decision)} ${text}`,
+      message: `${sentenceOf(refusal, decision, needsToken)} ${text}`,
       refusal,
     },
   };
@@ -82,9 +86,16 @@ export function overLimitReply(
   };
 }
 
-function sentenceOf(refusal: RefusalReason, decision: AccessDecision): string {
+function sentenceOf(
+  refusal: RefusalReason,
+  decision: AccessDecision,
+  needsToken: boolean,
+): string {
   const { address } = decision;
   const route = decision.route ?? 'this route';
+  if (needsToken && refusal !== 'tokenRefused') {
+    return `${route} needs a token that opens it, sent as "Authorization: Bearer <token>".`;
+  }
   if (refusal === 'unlisted') {
     return `${address} may not use ${route}: only the addresses this service knows and the holders of a token may.`;
   }

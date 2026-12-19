@@ -99,7 +99,7 @@ function rowOf(request: FastifyRequest, reply: FastifyReply): RequestRow {
     at: state.at,
     durationMs: Math.round(reply.elapsedTime * 100) / 100,
     method: request.method,
-    route: request.routeOptions.url ?? path,
+    route: state.route ?? request.routeOptions.url ?? path,
     path: path.slice(0, 300),
     status: reply.statusCode,
     address: parseAddress(request.ip)?.toString() ?? request.ip,

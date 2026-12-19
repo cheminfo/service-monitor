@@ -22,6 +22,10 @@ export interface Rules {
    * The rules of the tokens, by their hash.
    */
   tokens: Map<string, AccessRule>;
+  /**
+   * The routes that need a token.
+   */
+  tokenRoutes: ReadonlySet<string>;
   hosts: AccessHost[];
   settings: AccessSettings;
 }
@@ -32,6 +36,7 @@ export interface Rules {
  */
 export class RuleSet {
   readonly tokens: Map<string, AccessRule>;
+  readonly tokenRoutes: ReadonlySet<string>;
   readonly settings: AccessSettings;
   /**
    * The rule of whoever no other names.
@@ -46,6 +51,7 @@ export class RuleSet {
    */
   constructor(rules: Rules) {
     this.tokens = rules.tokens;
+    this.tokenRoutes = rules.tokenRoutes;
     this.settings = rules.settings;
     const hosts = new Map<string, string[]>();
     for (const { host, addresses } of rules.hosts) hosts.set(host, addresses);
@@ -106,6 +112,21 @@ export class RuleSet {
  */
 export function hasEnded(rule: AccessRule, now: number): boolean {
   return rule.expiresAt !== null && rule.expiresAt <= now;
+}
+
+/**
+ * What a rule allows on a route that needs a token: a rule for addresses or
+ * for everyone covers it only when it names it.
+ * @param rule - the rule
+ * @param route - the route as declared
+ * @returns what it says of the route; undefined when it does not cover it
+ */
+export function tokenRouteRuleOf(
+  rule: AccessRule,
+  route: string,
+): RouteRule | undefined {
+  const said = routeRuleOf(rule, route);
+  return rule.kind === 'token' || said?.route === route ? said : undefined;
 }
 
 /**

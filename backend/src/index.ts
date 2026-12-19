@@ -61,6 +61,7 @@ export type { RequestRetention } from './requests/requestRetention.ts';
 export type { RequestQuery } from './requests/requestRows.ts';
 export { guardAccess } from './access/guardAccess.ts';
 export type { AccessGuardOptions } from './access/guardAccess.ts';
+export type { GuardedParts } from './access/guardedParts.ts';
 export { AccessRules } from './access/AccessRules.ts';
 export { parseRange } from './access/addressRange.ts';
 export { DEFAULT_REFUSAL_MESSAGE } from './access/accessStatements.ts';

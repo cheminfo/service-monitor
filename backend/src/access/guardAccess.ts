@@ -11,6 +11,7 @@ import type { UsageOutcome } from './AccessUsage.ts';
 import { DEFAULT_REFUSAL_MESSAGE } from './accessStatements.ts';
 import { hashToken, presentedToken } from './accessToken.ts';
 import { callerOf } from './callerOf.ts';
+import type { GuardedParts } from './guardedParts.ts';
 import type { RefusalReply } from './refusalReply.ts';
 import { blockedReply, overLimitReply } from './refusalReply.ts';
 
@@ -33,6 +34,12 @@ export interface AccessGuardOptions {
    * @default undefined — none is
    */
   exempt?: (request: FastifyRequest) => boolean | Promise<boolean>;
+  /**
+   * The parts of the routes judged, limited and recorded apart from them. A
+   * rule on a route says nothing of its parts.
+   * @default undefined — a route is judged as a whole
+   */
+  parts?: GuardedParts;
   /**
    * What a refused client is told after the reason, such as where to ask for
    * more access, until the operator writes another text.
@@ -72,6 +79,8 @@ const LOOKUP_MS = 5 * 60_000;
  *   `recordRequests`.
  * - The routes are declared to the store as the server starts, so the
  *   operator sets the limits of each.
+ * - With `parts`, a request is judged once its parameters are validated, so a
+ *   wrong one is answered 400 whoever sends it, and is not counted.
  * - The host names of the rules are looked up every five minutes.
  *
  * Call it in the scope of the routes it guards, before they are registered.
@@ -82,10 +91,11 @@ export function guardAccess(
   fastify: FastifyInstance,
   options: AccessGuardOptions,
 ): void {
-  const { match, exempt, initialRules = [] } = options;
+  const { match, exempt, parts, initialRules = [] } = options;
   const { refusalMessage = DEFAULT_REFUSAL_MESSAGE } = options;
   const store = storeOpener(options.store);
-  const routes = new Set<string>();
+  const routes = new Set<string>(parts?.names);
+  const tokenRoutes = new Set<string>(parts?.needsToken ? parts.names : []);
 
   fastify.addHook('onRoute', (route) => {
     routes.add(route.url);
@@ -93,7 +103,7 @@ export function guardAccess(
 
   fastify.addHook('onReady', async () => {
     const { access } = await store();
-    access.declareRoutes(routes);
+    access.declareRoutes(routes, tokenRoutes);
     access.declareRefusalMessage(refusalMessage);
     access.rules.seed(initialRules, Date.now());
   });
@@ -117,12 +127,14 @@ export function guardAccess(
   );
 
   fastify.addHook(
-    'onRequest',
+    // only there are the query and the body read and validated
+    parts === undefined ? 'onRequest' : 'preHandler',
     async (request: FastifyRequest, reply: FastifyReply) => {
       if (match !== undefined && !match(request)) return;
       const state = requestState(request);
       const { access } = await store();
-      const route = request.routeOptions.url;
+      const route = parts?.partOf(request) ?? request.routeOptions.url;
+      state.route = route ?? null;
       const token = presentedToken(request);
       const decision = access.decide(
         {
@@ -146,7 +158,8 @@ export function guardAccess(
       };
       const text = () => access.refusalMessage(state.at);
       if (rule === null || verdict === 'block') {
-        return refuse(blockedReply(decision, text()));
+        const needsToken = route !== undefined && tokenRoutes.has(route);
+        return refuse(blockedReply(decision, text(), needsToken));
       }
       if (verdict === 'allow') return;
       const caller = callerOf(rule, address, route ?? null);
