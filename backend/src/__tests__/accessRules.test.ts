@@ -87,13 +87,14 @@ test('a rule is settled: addresses once, limits and routes in order', () => {
     routes: [
       {
         route: null,
+        part: null,
         policy: 'limit',
         limits: [
           { requests: 5, windowMs: 5 * MINUTE },
           { requests: 20, windowMs: DAY },
         ],
       },
-      { route: '/b', policy: 'block', limits: [] },
+      { route: '/b', part: null, policy: 'block', limits: [] },
     ],
     limitScope: 'address',
     note: '',

@@ -82,6 +82,16 @@ export function rangeHolds(
 }
 
 /**
+ * Whether two ranges share an address: one then holds the other.
+ * @param a - a range
+ * @param b - another
+ * @returns whether they do
+ */
+export function rangesMeet(a: ParsedRange, b: ParsedRange): boolean {
+  return rangeHolds(a.network, b) || rangeHolds(b.network, a);
+}
+
+/**
  * Order ranges the most specific first: the longest prefix.
  * @param a - a range
  * @param b - another

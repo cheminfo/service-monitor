@@ -45,6 +45,7 @@ export function requestRow(row: Partial<RequestRow> = {}): RequestRow {
     durationMs: 12,
     method: 'GET',
     route: '/v1/items/:id',
+    part: '',
     path: '/v1/items/7',
     status: 200,
     address: '192.0.2.1',

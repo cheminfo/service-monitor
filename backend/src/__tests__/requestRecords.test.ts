@@ -33,6 +33,7 @@ test('a page of requests is read the newest first, by filter', async () => {
     durationMs: 12,
     method: 'GET',
     route: '/v1/items/:id',
+    part: null,
     path: '/v1/items/7',
     status: 200,
     address: '192.0.2.1',

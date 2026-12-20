@@ -10,6 +10,10 @@ export interface RequestRow {
   durationMs: number;
   method: string;
   route: string;
+  /**
+   * `''` when the request asked for no part of its route.
+   */
+  part: string;
   path: string;
   status: number;
   address: string;
@@ -50,6 +54,7 @@ export interface CountsRow {
 export interface HourRow extends CountsRow {
   hour: number;
   route: string;
+  part: string;
   source: string;
   access: string;
 }
@@ -94,8 +99,8 @@ export interface RuleTotalRow extends AddressTotalRow {
 /**
  * The columns of `requests`, in the order `insert` binds them.
  */
-export const REQUEST_COLUMNS = `id, at, durationMs, method, route, path,
-  status, address, ruleId, access, refusal, source, detail,
+export const REQUEST_COLUMNS = `id, at, durationMs, method, route, part,
+  path, status, address, ruleId, access, refusal, source, detail,
   userAgent`;
 
 const TOTALS = `sum(requests) AS requests, sum(clientErrors) AS clientErrors,
@@ -118,12 +123,12 @@ export function prepareRequestStatements(database: DatabaseSync) {
     new TypedStatement<T>(database.prepare(sql));
   return {
     insert: prepare<never>(
-      `INSERT INTO requests (at, durationMs, method, route, path, status,
-         address, ruleId, access, refusal, source, detail, userAgent)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO requests (at, durationMs, method, route, part, path,
+         status, address, ruleId, access, refusal, source, detail, userAgent)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ),
     hours: prepare<HourRow>(
-      `SELECT hour, route, source, access, requests, clientErrors,
+      `SELECT hour, route, part, source, access, requests, clientErrors,
          serverErrors, durationMs
        FROM request_hours WHERE hour >= ? AND hour < ?`,
     ),

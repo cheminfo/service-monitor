@@ -38,6 +38,7 @@ export const RULE_BODY = {
         required: ['route', 'policy'],
         properties: {
           route: { type: ['string', 'null'], maxLength: 300 },
+          part: { type: ['string', 'null'], maxLength: 100 },
           policy: { enum: ['allow', 'limit', 'block'] },
           limits: LIMITS,
         },

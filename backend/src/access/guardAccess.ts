@@ -12,6 +12,7 @@ import { DEFAULT_REFUSAL_MESSAGE } from './accessStatements.ts';
 import { hashToken, presentedToken } from './accessToken.ts';
 import { callerOf } from './callerOf.ts';
 import type { GuardedParts } from './guardedParts.ts';
+import { partReader, routesToGuard } from './guardedParts.ts';
 import type { RefusalReply } from './refusalReply.ts';
 import { blockedReply, overLimitReply } from './refusalReply.ts';
 
@@ -35,8 +36,8 @@ export interface AccessGuardOptions {
    */
   exempt?: (request: FastifyRequest) => boolean | Promise<boolean>;
   /**
-   * The parts of the routes judged, limited and recorded apart from them. A
-   * rule on a route says nothing of its parts.
+   * The parts of the routes, such as their algorithms, for the rules to name
+   * and the requests to keep.
    * @default undefined — a route is judged as a whole
    */
   parts?: GuardedParts;
@@ -78,7 +79,7 @@ const LOOKUP_MS = 5 * 60_000;
  * - Each request remembers its rule and what became of it, for
  *   `recordRequests`.
  * - The routes are declared to the store as the server starts, so the
- *   operator sets the limits of each.
+ *   operator sets the limits of each, and of each of its parts.
  * - With `parts`, a request is judged once its parameters are validated, so a
  *   wrong one is answered 400 whoever sends it, and is not counted.
  * - The host names of the rules are looked up every five minutes.
@@ -94,8 +95,8 @@ export function guardAccess(
   const { match, exempt, parts, initialRules = [] } = options;
   const { refusalMessage = DEFAULT_REFUSAL_MESSAGE } = options;
   const store = storeOpener(options.store);
-  const routes = new Set<string>(parts?.names);
-  const tokenRoutes = new Set<string>(parts?.needsToken ? parts.names : []);
+  const routes = new Set<string>();
+  const partOf = partReader(parts);
 
   fastify.addHook('onRoute', (route) => {
     routes.add(route.url);
@@ -103,7 +104,7 @@ export function guardAccess(
 
   fastify.addHook('onReady', async () => {
     const { access } = await store();
-    access.declareRoutes(routes, tokenRoutes);
+    access.declareRoutes(routesToGuard(routes, parts), parts?.name);
     access.declareRefusalMessage(refusalMessage);
     access.rules.seed(initialRules, Date.now());
   });
@@ -133,18 +134,19 @@ export function guardAccess(
       if (match !== undefined && !match(request)) return;
       const state = requestState(request);
       const { access } = await store();
-      const route = parts?.partOf(request) ?? request.routeOptions.url;
-      state.route = route ?? null;
+      const { url: route } = request.routeOptions;
+      state.part = partOf(request);
       const token = presentedToken(request);
       const decision = access.decide(
         {
           address: request.ip,
           route,
+          part: state.part ?? undefined,
           tokenHash: token === undefined ? undefined : await hashToken(token),
         },
         state.at,
       );
-      const { address, rule, verdict, limits } = decision;
+      const { address, rule, verdict, limits, namedPart } = decision;
       state.ruleId = rule?.id ?? null;
       if (exempt !== undefined && (await exempt(request))) return;
 
@@ -156,17 +158,16 @@ export function guardAccess(
           .headers(refusal.headers)
           .send(refusal.body);
       };
-      const text = () => access.refusalMessage(state.at);
+      const words = () => access.refusalWords(state.at);
       if (rule === null || verdict === 'block') {
-        const needsToken = route !== undefined && tokenRoutes.has(route);
-        return refuse(blockedReply(decision, text(), needsToken));
+        return refuse(blockedReply(decision, words()));
       }
       if (verdict === 'allow') return;
-      const caller = callerOf(rule, address, route ?? null);
+      const caller = callerOf(rule, address, route ?? null, namedPart);
       const outcome = access.usage.take(caller, limits, state.at);
       if (!outcome.allowed) {
         const waitMs = outcome.endsAt - state.at;
-        return refuse(overLimitReply(decision, outcome.limit, waitMs, text()));
+        return refuse(overLimitReply(decision, outcome.limit, waitMs, words()));
       }
       scheduleFlush();
       reply.headers(limitHeaders(outcome, state.at));

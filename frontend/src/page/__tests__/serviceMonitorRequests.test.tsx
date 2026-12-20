@@ -15,6 +15,7 @@ import {
   ACCESS,
   EVERYONE,
   PROTON,
+  WITH_PARTS,
 } from '../../access/__tests__/accessFixtures.ts';
 import type {
   AddressCheckResponse,
@@ -60,7 +61,9 @@ const STATS: RequestStatsResponse = {
   byAccess: [],
   byRoute: [
     {
-      key: '/v1/predict/proton',
+      key: '/v1/predict/proton spinus',
+      route: '/v1/predict/proton',
+      part: 'spinus',
       counts: [5, 7],
       requests: 12,
       clientErrors: 2,
@@ -76,6 +79,7 @@ const REQUEST: RequestEntry = {
   durationMs: 420,
   method: 'GET',
   route: '/v1/predict/proton',
+  part: 'spinus',
   path: '/v1/predict/proton',
   status: 200,
   address: '198.51.100.7',
@@ -131,7 +135,7 @@ test('the requests tab shows the totals, the sources, the routes and the latest 
   ]);
   expect(textsOf(host, '[data-testid="monitor-request"] td')).toStrictEqual([
     '14:03:02',
-    'GET /v1/predict/protonDetail{\n  "algorithm": "spinus"\n}',
+    'GET /v1/predict/protonspinusDetail{\n  "algorithm": "spinus"\n}',
     '200',
     '420ms',
     '198.51.100.7',
@@ -144,6 +148,16 @@ test('the requests tab shows the totals, the sources, the routes and the latest 
 
   expect(asked.at(-1)).toBe(`${BASE_PATH}/requests?address=198.51.100.7`);
   expect(asked.filter((one) => one.includes('/status'))).toStrictEqual([]);
+
+  click(byText(host, '.monitor-link', '/v1/predict/proton'));
+  await advance();
+
+  expect(asked.at(-1)).toBe(
+    `${BASE_PATH}/requests?address=198.51.100.7&route=%2Fv1%2Fpredict%2Fproton&part=spinus`,
+  );
+  expect(textsOf(host, '.monitor-note')).toContain(
+    'Only /v1/predict/proton with spinus.',
+  );
 });
 
 test('the access tab says what the rules make of an address on each route, and starts a rule', async () => {
@@ -154,6 +168,9 @@ test('the access tab says what the rules make of an address on each route, and s
       {
         address: '203.0.113.9',
         route: PROTON,
+        part: null,
+        namedPart: null,
+        needsToken: false,
         rule: EVERYONE,
         verdict: 'limit',
         limits,
@@ -161,10 +178,27 @@ test('the access tab says what the rules make of an address on each route, and s
         reason: 'Everyone is held to 5 requests every 5 min.',
         usage: [{ requests: 5, windowMs: 300_000, used: 2, endsAt: NOW }],
       },
+      {
+        address: '203.0.113.9',
+        route: PROTON,
+        part: 'nn',
+        namedPart: null,
+        needsToken: true,
+        rule: EVERYONE,
+        verdict: 'block',
+        limits: [],
+        refusal: 'unlisted',
+        reason: '"nn" needs a token.',
+        usage: [],
+      },
     ],
   };
   const { fetcher, asked } = fakeMonitor((route) =>
-    route === '/access/decision' ? checked : answerOf(route),
+    route === '/access/decision'
+      ? checked
+      : route === '/access'
+        ? WITH_PARTS
+        : answerOf(route),
   );
   const { host } = mount(
     <ServiceMonitor
@@ -178,9 +212,9 @@ test('the access tab says what the rules make of an address on each route, and s
   await advance();
 
   expect(textsOf(host, '.monitor-rule__name')).toStrictEqual([
-    'Everyone',
-    'Lab',
     'Acme',
+    'Lab',
+    'Everyone',
   ]);
   expect(textsOf(host, '.monitor-note')).toContain(
     'No address sent a request.',
@@ -197,6 +231,12 @@ test('the access tab says what the rules make of an address on each route, and s
   expect(asked.at(-1)).toBe(`${BASE_PATH}/access/decision?address=203.0.113.9`);
   expect(textsOf(host, '[data-testid="monitor-decision"] td')).toStrictEqual([
     PROTON,
+    'nn',
+    'Needs a token',
+    '—',
+    '"nn" needs a token.',
+    PROTON,
+    'any',
     'Limited',
     '2 of 5 / 5 min',
     'Everyone is held to 5 requests every 5 min.',

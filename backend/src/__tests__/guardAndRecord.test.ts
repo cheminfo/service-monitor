@@ -166,11 +166,11 @@ test('the monitor routes read the requests and change the rules', async () => {
   const accessResponse = await fastify.inject('/v1/monitor/access');
   const access = accessResponse.json<AccessResponse>();
 
-  expect(access.rules[0]).toMatchObject({
+  expect(access.rules[1]).toMatchObject({
     kind: 'everyone',
     counts: { requests: 1 },
   });
-  expect(access.rules[1]?.counts).toMatchObject({
+  expect(access.rules[0]?.counts).toMatchObject({
     requests: 2,
     addresses: 1,
     blocked: 0,

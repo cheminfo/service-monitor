@@ -1,8 +1,10 @@
+import { routeKey } from '../access/guardedParts.ts';
 import type {
   RequestBucket,
   RequestCounts,
   RequestGroup,
   RequestStatsResponse,
+  RouteGroup,
 } from '../requestTypes.ts';
 
 import type { CountsRow } from './requestStatements.ts';
@@ -81,6 +83,10 @@ export interface StatsRow extends CountsRow {
    * Its route, for the rows that keep one.
    */
   route?: string;
+  /**
+   * The part of the route, `''` for none.
+   */
+  part?: string;
 }
 
 /**
@@ -103,16 +109,19 @@ export function foldStats(
   const totals = emptyCounts();
   const bySource = new Map<string, RequestGroup>();
   const byAccess = new Map<string, RequestGroup>();
-  const byRoute = new Map<string, RequestGroup>();
+  const byRoute = new Map<string, RouteGroup>();
   for (const row of rows) {
     const slot = Math.floor((row.time - period.from) / size);
     if (slot < 0 || slot >= slotCount) continue;
     addCounts(totals, row);
     if (row.access === 'allowed') {
-      addToGroup(bySource, row.source, row, slot, slotCount);
+      addToGroup(bySource, row.source, {}, row, slot, slotCount);
     }
-    addToGroup(byAccess, row.access, row, slot, slotCount);
-    if (row.route !== undefined) addToGroup(byRoute, row.route, row, -1, 0);
+    addToGroup(byAccess, row.access, {}, row, slot, slotCount);
+    if (row.route === undefined) continue;
+    const place = { route: row.route, part: row.part || null };
+    const key = routeKey(place.route, place.part);
+    addToGroup(byRoute, key, place, row, slot, slotCount);
   }
   return {
     from: period.from,
@@ -165,13 +174,15 @@ export function addCounts(sum: RequestCounts, row: CountsRow): void {
  * Add a row to its group, creating the group on its first row.
  * @param groups - the groups by key, changed
  * @param key - the row's key in this dimension
+ * @param named - what else names the group
  * @param row - the row
- * @param slot - the row's slot, or -1 for a group without a series
+ * @param slot - the row's slot
  * @param slotCount - the slots of a series
  */
-function addToGroup(
-  groups: Map<string, RequestGroup>,
+function addToGroup<T extends object>(
+  groups: Map<string, RequestGroup & T>,
   key: string,
+  named: T,
   row: CountsRow,
   slot: number,
   slotCount: number,
@@ -180,13 +191,14 @@ function addToGroup(
   if (group === undefined) {
     group = {
       key,
+      ...named,
       ...emptyCounts(),
       counts: new Array<number>(slotCount).fill(0),
     };
     groups.set(key, group);
   }
   addCounts(group, row);
-  if (slot >= 0) group.counts[slot] = (group.counts[slot] ?? 0) + row.requests;
+  group.counts[slot] = (group.counts[slot] ?? 0) + row.requests;
 }
 
 /**
@@ -194,7 +206,7 @@ function addToGroup(
  * @param groups - the groups by key
  * @returns them, ordered
  */
-function ordered(groups: Map<string, RequestGroup>): RequestGroup[] {
+function ordered<T extends RequestGroup>(groups: Map<string, T>): T[] {
   return [...groups.values()].toSorted(
     (a, b) => b.requests - a.requests || a.key.localeCompare(b.key),
   );

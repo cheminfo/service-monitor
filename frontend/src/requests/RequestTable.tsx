@@ -69,6 +69,11 @@ export function RequestTable(props: RequestTableProps) {
               <td className="monitor-requests__path">
                 <span className="monitor-faint">{request.method}</span>{' '}
                 {request.path}
+                {request.part !== null && (
+                  <Tag minimal className="monitor-part">
+                    {request.part}
+                  </Tag>
+                )}
                 {request.detail !== null && (
                   <details>
                     <summary>Detail</summary>

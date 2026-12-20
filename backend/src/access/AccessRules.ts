@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 
-import type { AccessDecision, AccessSettings } from '../types.ts';
+import type { AccessDecision, AccessSettings, GuardedRoute } from '../types.ts';
 
 import { AccessHosts } from './AccessHosts.ts';
 import { AccessUsage } from './AccessUsage.ts';
@@ -8,11 +8,14 @@ import { RuleRecords } from './RuleRecords.ts';
 import type { AccessStatements } from './accessStatements.ts';
 import {
   DEFAULT_REFUSAL_MESSAGE,
+  guardedRouteOf,
   prepareAccessStatements,
 } from './accessStatements.ts';
 import { parseAddress } from './addressRange.ts';
 import type { AccessQuestion } from './decision.ts';
 import { decisionFor } from './decision.ts';
+import { routeKey } from './guardedParts.ts';
+import type { RefusalWords } from './refusalReply.ts';
 import { RuleSet } from './ruleSet.ts';
 
 /**
@@ -52,27 +55,27 @@ export class AccessRules {
   }
 
   /**
-   * Every route guarded.
-   * @returns them, as declared, by their path
+   * Every route guarded, and the parts of them.
+   * @returns them, by their path, each route before its parts
    */
-  routes(): string[] {
-    const routes: string[] = [];
-    for (const { route } of this.#statements.routes.all()) routes.push(route);
+  routes(): GuardedRoute[] {
+    const routes: GuardedRoute[] = [];
+    for (const row of this.#statements.routes.all()) {
+      routes.push(guardedRouteOf(row));
+    }
     return routes;
   }
 
   /**
    * Keep the routes a server guards, as it starts.
-   * @param routes - the routes, as declared
-   * @param tokenRoutes - those that need a token
+   * @param routes - the routes and their parts
+   * @param partName - what the parts are, such as `algorithm`; what is kept when absent
    */
-  declareRoutes(
-    routes: Iterable<string>,
-    tokenRoutes: ReadonlySet<string> = new Set(),
-  ): void {
-    for (const route of routes) {
-      this.#statements.declareRoute.run(route, tokenRoutes.has(route) ? 1 : 0);
+  declareRoutes(routes: Iterable<GuardedRoute>, partName?: string): void {
+    for (const { route, part, needsToken } of routes) {
+      this.#statements.declareRoute.run(route, part ?? '', needsToken ? 1 : 0);
     }
+    if (partName !== undefined) this.#statements.declarePartName.run(partName);
     this.#forget();
   }
 
@@ -84,6 +87,7 @@ export class AccessRules {
     const row = this.#statements.settings.getRequired();
     return {
       ...row,
+      partName: row.partName || null,
       defaultRefusalMessage:
         row.defaultRefusalMessage || DEFAULT_REFUSAL_MESSAGE,
     };
@@ -117,23 +121,38 @@ export class AccessRules {
   }
 
   /**
-   * What a refused client is told after the reason.
+   * The words a refusal is written with.
    * @param now - the current instant, in unix milliseconds
-   * @returns the operator's text, else the service's
+   * @returns the operator's text, else the service's, and what the parts are
    */
-  refusalMessage(now: number): string {
+  refusalWords(now: number): RefusalWords {
     const { settings } = this.#ruleSet(now);
-    return settings.refusalMessage ?? settings.defaultRefusalMessage;
+    const { refusalMessage, defaultRefusalMessage, partName } = settings;
+    return {
+      text: refusalMessage ?? defaultRefusalMessage,
+      partName: partName ?? 'part',
+    };
   }
 
   /**
    * What the rules say of a request: see `decisionFor`.
-   * @param question - the address, the route and the token
+   * @param question - the address, the route, its part and the token
    * @param now - the current instant, in unix milliseconds
    * @returns the decision
    */
   decide(question: AccessQuestion, now: number): AccessDecision {
     return decisionFor(this.#ruleSet(now), question, now);
+  }
+
+  /**
+   * The rules as they are now, whatever another process wrote since they were
+   * last read.
+   * @param now - the current instant, in unix milliseconds
+   * @returns them, ready to judge a request
+   */
+  readAgain(now: number): RuleSet {
+    this.#forget();
+    return this.#ruleSet(now);
   }
 
   /**
@@ -163,12 +182,12 @@ export class AccessRules {
     if (known !== undefined && now - known.readAt < this.#refreshMs) {
       return known.set;
     }
-    const tokenRoutes = new Set<string>();
-    for (const { route, needsToken } of this.#statements.routes.all()) {
-      if (needsToken === 1) tokenRoutes.add(route);
+    const tokenParts = new Set<string>();
+    for (const { route, part, needsToken } of this.routes()) {
+      if (needsToken) tokenParts.add(routeKey(route, part));
     }
     const set = new RuleSet({
-      tokenRoutes,
+      tokenParts,
       rules: this.rules.list(),
       tokens: this.rules.byTokenHash(),
       hosts: this.hosts.list(),

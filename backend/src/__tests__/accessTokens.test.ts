@@ -166,11 +166,15 @@ test('the routes create, change, count and remove a token', async () => {
   const access = answer.json<AccessResponse>();
 
   expect(answer.body).not.toContain(token);
-  expect(access.routes).toStrictEqual([HEAVY, ITEMS]);
-  expect(access.rules[1]).toMatchObject({
+  expect(access.settings.partName).toBeNull();
+  expect(access.routes).toStrictEqual([
+    { route: HEAVY, part: null, needsToken: false },
+    { route: ITEMS, part: null, needsToken: false },
+  ]);
+  expect(access.rules[0]).toMatchObject({
     label: 'Lab',
     counts: { requests: 2, addresses: 2, blocked: 0 },
-    usage: [{ route: ITEMS, requests: 10, windowMs: DAY, used: 2 }],
+    usage: [{ route: ITEMS, part: null, requests: 10, windowMs: DAY, used: 2 }],
   });
 
   const stats = await fastify.inject('/v1/monitor/requests/stats?ruleId=2');

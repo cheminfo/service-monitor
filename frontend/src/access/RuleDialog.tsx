@@ -10,7 +10,7 @@ import { useState } from 'react';
 import { HelpIcon } from 'react-cheminfo/ui';
 
 import { messageOf } from '../requests/useLoaded.ts';
-import type { AccessRuleInput } from '../types.ts';
+import type { AccessRuleInput, GuardedRoute } from '../types.ts';
 
 import { RouteLimitsFields } from './RouteLimitsFields.tsx';
 import { RuleFields } from './RuleFields.tsx';
@@ -23,9 +23,13 @@ import { draftOfRule, ruleOfDraft } from './ruleDraft.ts';
 export interface RuleDialogProps {
   edited: EditedRule;
   /**
-   * The routes the rules guard.
+   * The routes the rules guard, and their parts.
    */
-  routes: readonly string[];
+  routes: readonly GuardedRoute[];
+  /**
+   * What the parts are, such as `algorithm`; null when no route has any.
+   */
+  partName: string | null;
   /**
    * Keep the rule: rejects with the server's sentence when it refuses.
    */
@@ -41,7 +45,7 @@ export interface RuleDialogProps {
  * @returns The dialog, open.
  */
 export function RuleDialog(props: RuleDialogProps) {
-  const { edited, routes, onSave, onClose } = props;
+  const { edited, routes, partName, onSave, onClose } = props;
   const [draft, setDraft] = useState(() => draftOfRule(edited, routes));
   const [error, setError] = useState<string>();
   const [isSaving, setIsSaving] = useState(false);
@@ -88,6 +92,8 @@ export function RuleDialog(props: RuleDialogProps) {
                   <p>Every number of a row holds. A blank field is no limit.</p>
                   <p>
                     Each route is counted alone: 5 in 5 min is 5 on every one.
+                    {partName !== null &&
+                      ` Each ${partName} counts with its route, unless its own row says otherwise.`}
                   </p>
                   <p>A window starts with the first request counted in it.</p>
                 </>
@@ -95,7 +101,11 @@ export function RuleDialog(props: RuleDialogProps) {
             }}
           />
         </h4>
-        <RouteLimitsFields draft={draft} onChange={setDraft} />
+        <RouteLimitsFields
+          draft={draft}
+          partName={partName}
+          onChange={setDraft}
+        />
         {error !== undefined && (
           <Callout intent="danger" icon="error" title="The rule was not kept">
             {error}

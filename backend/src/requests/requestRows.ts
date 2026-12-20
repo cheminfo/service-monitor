@@ -36,6 +36,11 @@ export interface RequestQuery {
    */
   route?: string;
   /**
+   * `''` for the requests that asked for no part of their route.
+   * @default undefined — every one
+   */
+  part?: string;
+  /**
    * `''` for the requests whose service named no source.
    * @default undefined — every one
    */
@@ -74,6 +79,7 @@ export function pageFilter(query: RequestQuery): {
   equal('address', query.address);
   equal('ruleId', query.ruleId);
   equal('route', query.route);
+  equal('part', query.part);
   equal('source', query.source);
   equal('access', query.access);
   if (query.failed === 'client') {
@@ -125,6 +131,7 @@ export function entryOf(row: StoredRequestRow): RequestEntry {
     durationMs: row.durationMs,
     method: row.method,
     route: row.route,
+    part: row.part || null,
     path: row.path,
     status: row.status,
     address: row.address,

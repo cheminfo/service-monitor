@@ -2,13 +2,16 @@ import { addCounts, emptyCounts } from '../requests/requestStatistics.ts';
 import type { MonitorStore } from '../store/MonitorStore.ts';
 import type {
   AccessCounts,
+  AccessDecision,
   AccessRule,
   AccessRuleView,
   AddressCheckResponse,
+  GuardedRoute,
   RouteUsage,
 } from '../types.ts';
 
 import { callerOf } from './callerOf.ts';
+import { routeKey } from './guardedParts.ts';
 import { routeRuleOf } from './ruleSet.ts';
 
 /**
@@ -18,7 +21,7 @@ import { routeRuleOf } from './ruleSet.ts';
  * @param from - the start, in unix milliseconds
  * @param to - the end, in unix milliseconds
  * @param now - the current instant, in unix milliseconds
- * @returns the rules, in the order of `AccessRules.rules.list`
+ * @returns the rules, in the order they are tried
  */
 export function viewRules(
   store: MonitorStore,
@@ -41,9 +44,11 @@ export function viewRules(
   }
   const routes = store.access.routes();
   const views: AccessRuleView[] = [];
-  for (const rule of store.access.rules.list()) {
+  const ruleSet = store.access.readAgain(now);
+  for (const rule of ruleSet.ordered) {
     views.push({
       ...rule,
+      tokenIds: ruleSet.tokensFrom(rule, now),
       counts: counts.get(rule.id) ?? noCounts(),
       usage: usageOf(store, rule, routes, now),
     });
@@ -53,7 +58,8 @@ export function viewRules(
 
 /**
  * What the rules say of an address without a token on each route guarded, and
- * what it used there of its limits.
+ * what it used there of its limits. A part is there only when the rules treat
+ * it otherwise than its route.
  * @param store - the store
  * @param address - the address
  * @param now - the current instant, in unix milliseconds
@@ -67,14 +73,31 @@ export function checkAddress(
   const { access } = store;
   const routes: AddressCheckResponse['routes'] = [];
   let read = address;
-  for (const route of access.routes()) {
-    const decision = access.decide({ address, route }, now);
-    const { rule, limits } = decision;
+  let whole: AccessDecision | undefined;
+  for (const { route, part } of access.routes()) {
+    const decision = access.decide(
+      { address, route, part: part ?? undefined },
+      now,
+    );
+    const { rule, limits, namedPart, verdict } = decision;
     read = decision.address;
+    if (part === null) {
+      whole = decision;
+    } else if (
+      namedPart === null &&
+      whole?.rule?.id === rule?.id &&
+      whole?.verdict === verdict
+    ) {
+      continue;
+    }
     const usage =
       rule === null
         ? []
-        : access.usage.read(callerOf(rule, read, route), limits, now);
+        : access.usage.read(
+            callerOf(rule, read, route, namedPart),
+            limits,
+            now,
+          );
     routes.push({ ...decision, route, usage });
   }
   return { address: read, routes };
@@ -84,23 +107,27 @@ export function checkAddress(
  * What is used now of the limits of a rule whose requests count together.
  * @param store - the store
  * @param rule - the rule
- * @param routes - the routes guarded
+ * @param routes - the routes guarded, and their parts
  * @param now - the current instant, in unix milliseconds
  * @returns the limits something is used of, route by route
  */
 function usageOf(
   store: MonitorStore,
   rule: AccessRule,
-  routes: readonly string[],
+  routes: readonly GuardedRoute[],
   now: number,
 ): RouteUsage[] {
   const usage: RouteUsage[] = [];
   if (rule.limitScope !== 'rule') return usage;
-  for (const route of routes) {
-    const limits = routeRuleOf(rule, route)?.limits ?? [];
-    const caller = callerOf(rule, '', route);
+  const read = new Set<string>();
+  for (const { route, part: asked } of routes) {
+    const { limits = [], part = null } = routeRuleOf(rule, route, asked) ?? {};
+    const key = routeKey(route, part);
+    if (read.has(key)) continue;
+    read.add(key);
+    const caller = callerOf(rule, '', route, part);
     for (const used of store.access.usage.read(caller, limits, now)) {
-      if (used.used > 0) usage.push({ route, ...used });
+      if (used.used > 0) usage.push({ route, part, ...used });
     }
   }
   return usage;

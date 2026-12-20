@@ -48,6 +48,7 @@ export const EVERYONE: AccessRuleView = {
   routes: [
     {
       route: null,
+      part: null,
       policy: 'limit',
       limits: [
         { requests: 5, windowMs: 5 * MINUTE },
@@ -58,6 +59,7 @@ export const EVERYONE: AccessRuleView = {
   limitScope: 'address',
   counts: { ...NONE, requests: 1300, limited: 1200, addresses: 41 },
   usage: [],
+  tokenIds: [4],
 };
 
 /**
@@ -71,8 +73,8 @@ export const LAB: AccessRuleView = {
   addresses: ['192.0.2.0/24', 'lab.example.org'],
   hint: null,
   routes: [
-    { route: null, policy: 'allow', limits: [] },
-    { route: PROTON, policy: 'block', limits: [] },
+    { route: null, part: null, policy: 'allow', limits: [] },
+    { route: PROTON, part: null, policy: 'block', limits: [] },
   ],
   limitScope: 'address',
   counts: {
@@ -83,6 +85,7 @@ export const LAB: AccessRuleView = {
     lastAt: NOW - MINUTE,
   },
   usage: [],
+  tokenIds: [],
 };
 
 /**
@@ -98,6 +101,7 @@ export const TOKEN: AccessRuleView = {
   routes: [
     {
       route: PROTON,
+      part: null,
       policy: 'limit',
       limits: [{ requests: 100, windowMs: HOUR }],
     },
@@ -108,16 +112,18 @@ export const TOKEN: AccessRuleView = {
   usage: [
     {
       route: PROTON,
+      part: null,
       requests: 100,
       windowMs: HOUR,
       used: 12,
       endsAt: NOW + HOUR / 2,
     },
   ],
+  tokenIds: [],
 };
 
 /**
- * Everyone, a laboratory and a token, over two routes.
+ * A token, a laboratory and everyone, over two routes.
  */
 export const ACCESS: AccessResponse = {
   from: NOW - 7 * DAY,
@@ -125,11 +131,15 @@ export const ACCESS: AccessResponse = {
   settings: {
     refusalMessage: null,
     defaultRefusalMessage: 'Ask its operator.',
+    partName: null,
     updatedAt: null,
     changedBy: null,
   },
-  routes: [CARBON, PROTON],
-  rules: [EVERYONE, LAB, TOKEN],
+  routes: [
+    { route: CARBON, part: null, needsToken: false },
+    { route: PROTON, part: null, needsToken: false },
+  ],
+  rules: [TOKEN, LAB, EVERYONE],
   hosts: [
     {
       host: 'lab.example.org',
@@ -137,6 +147,41 @@ export const ACCESS: AccessResponse = {
       checkedAt: NOW - MINUTE,
       error: null,
     },
+  ],
+};
+
+/**
+ * The same, the route of carbon having two algorithms, one for tokens.
+ */
+export const WITH_PARTS: AccessResponse = {
+  ...ACCESS,
+  settings: { ...ACCESS.settings, partName: 'algorithm' },
+  routes: [
+    { route: CARBON, part: null, needsToken: false },
+    { route: CARBON, part: 'hose', needsToken: false },
+    { route: CARBON, part: 'nn', needsToken: true },
+    { route: PROTON, part: null, needsToken: false },
+  ],
+};
+
+/**
+ * The same, with a token that opens the algorithm closed to the others.
+ */
+export const WITH_TOKENS: AccessResponse = {
+  ...WITH_PARTS,
+  rules: [
+    TOKEN,
+    {
+      ...TOKEN,
+      id: 5,
+      label: 'Nightly',
+      addresses: [],
+      hint: 'abcd',
+      routes: [{ route: CARBON, part: 'nn', policy: 'allow', limits: [] }],
+      usage: [],
+    },
+    { ...LAB, tokenIds: [5] },
+    { ...EVERYONE, tokenIds: [4, 5] },
   ],
 };
 

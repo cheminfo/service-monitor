@@ -23,23 +23,35 @@ export interface RefusalReply {
 }
 
 /**
+ * The words a refusal is written with.
+ */
+export interface RefusalWords {
+  /**
+   * What the operator tells a refused client, after the reason.
+   */
+  text: string;
+  /**
+   * What the parts of the routes are, such as `algorithm`.
+   */
+  partName: string;
+}
+
+/**
  * The answer to a request the rules refuse. It says nothing of the rule, whose
  * label and note are the operator's own.
  *
  * - 403 for an address.
- * - 401 for a token, and for an address on a route that needs a token.
+ * - 401 for a token, and for an address on a part that needs a token.
  * @param decision - the decision, of the `block` verdict
- * @param text - what the operator tells a refused client
- * @param needsToken - whether the route needs a token
+ * @param words - the words of the answer
  * @returns the answer
  */
 export function blockedReply(
   decision: AccessDecision,
-  text: string,
-  needsToken: boolean,
+  words: RefusalWords,
 ): RefusalReply {
   const refusal = decision.refusal ?? 'blocked';
-  const isToken = refusal === 'tokenRefused' || needsToken;
+  const isToken = refusal === 'tokenRefused' || decision.needsToken;
   const statusCode = isToken ? 401 : 403;
   return {
     statusCode,
@@ -47,7 +59,7 @@ export function blockedReply(
     body: {
       statusCode,
       error: isToken ? 'Unauthorized' : 'Forbidden',
-      message: `${sentenceOf(refusal, decision, needsToken)} ${text}`,
+      message: `${sentenceOf(refusal, decision, words)} ${words.text}`,
       refusal,
     },
   };
@@ -58,14 +70,14 @@ export function blockedReply(
  * @param decision - the decision, of the `limit` verdict
  * @param limit - the limit reached
  * @param waitMs - how long until it starts again, in milliseconds
- * @param text - what the operator tells a refused client
+ * @param words - the words of the answer
  * @returns the answer
  */
 export function overLimitReply(
   decision: AccessDecision,
   limit: RateLimit,
   waitMs: number,
-  text: string,
+  words: RefusalWords,
 ): RefusalReply {
   const seconds = Math.max(1, Math.ceil(waitMs / 1000));
   const { address, route, rule } = decision;
@@ -73,14 +85,14 @@ export function overLimitReply(
   let who = address;
   if (rule?.kind === 'token') who = 'This token';
   else if (isTogether) who = `The network of ${address}`;
-  const where = route === null ? '' : ` to ${route}`;
+  const where = route === null ? '' : ` to ${placeOf(decision, words)}`;
   return {
     statusCode: 429,
     headers: { 'retry-after': String(seconds) },
     body: {
       statusCode: 429,
       error: 'Too Many Requests',
-      message: `${who} sent more than ${spellLimits([limit])}${where}, so this request was not answered. Try again in ${spellWait(seconds)}. ${text}`,
+      message: `${who} sent more than ${spellLimits([limit])}${where}, so this request was not answered. Try again in ${spellWait(seconds)}. ${words.text}`,
       refusal: 'limit',
     },
   };
@@ -89,10 +101,10 @@ export function overLimitReply(
 function sentenceOf(
   refusal: RefusalReason,
   decision: AccessDecision,
-  needsToken: boolean,
+  words: RefusalWords,
 ): string {
-  const { address } = decision;
-  const route = decision.route ?? 'this route';
+  const { address, needsToken } = decision;
+  const route = placeOf(decision, words);
   if (needsToken && refusal !== 'tokenRefused') {
     return `${route} needs a token that opens it, sent as "Authorization: Bearer <token>".`;
   }
@@ -103,6 +115,20 @@ function sentenceOf(
     return `This token does not open ${route} from ${address}: it is unknown, has ended, or is for other addresses or routes.`;
   }
   return `Requests from ${address} to ${route} are refused.`;
+}
+
+/**
+ * What a decision is about: the route, with its part when the rules treat it
+ * apart.
+ * @param decision - the decision
+ * @param words - the words of the answer
+ * @returns it: `/v1/items with mode full`
+ */
+function placeOf(decision: AccessDecision, words: RefusalWords): string {
+  const { route, part, namedPart, needsToken } = decision;
+  if (route === null) return 'this route';
+  if (part === null || (namedPart === null && !needsToken)) return route;
+  return `${route} with ${words.partName} ${part}`;
 }
 
 /**

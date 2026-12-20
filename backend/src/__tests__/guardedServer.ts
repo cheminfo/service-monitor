@@ -73,15 +73,17 @@ export function everywhere(
  * What a rule allows on one route.
  * @param route - the route as declared; null for every other one
  * @param allowed - the policy, or the limits
+ * @param part - the part of the route; null for every other one
  * @returns it, as an operator writes it
  */
 export function on(
   route: string | null,
   allowed: AccessPolicy | RateLimit[],
+  part: string | null = null,
 ): RouteRuleInput {
   return typeof allowed === 'string'
-    ? { route, policy: allowed }
-    : { route, policy: 'limit', limits: allowed };
+    ? { route, part, policy: allowed }
+    : { route, part, policy: 'limit', limits: allowed };
 }
 
 /**

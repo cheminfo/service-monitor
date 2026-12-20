@@ -124,16 +124,20 @@ test('a caller is a rule or an address, on a route', () => {
   const each = { id: 3, kind: 'addresses', limitScope: 'address' } as const;
   const together = { ...each, limitScope: 'rule' } as const;
   const token = { ...each, kind: 'token' } as const;
-  const six = (address: string) => callerOf(each, address, null);
+  const six = (address: string) => callerOf(each, address, null, null);
 
-  expect(callerOf(each, '192.0.2.1', '/a')).toBe('address:192.0.2.1 /a');
+  expect(callerOf(each, '192.0.2.1', '/a', null)).toBe('address:192.0.2.1 /a');
   // Under another rule, an address keeps what it used.
-  expect(callerOf({ ...each, id: 4 }, '192.0.2.1', '/a')).toBe(
+  expect(callerOf({ ...each, id: 4 }, '192.0.2.1', '/a', null)).toBe(
     'address:192.0.2.1 /a',
   );
-  expect(callerOf(together, '192.0.2.1', '/a')).toBe('rule:3 /a');
-  expect(callerOf(token, '192.0.2.1', '/a')).toBe(
+  expect(callerOf(together, '192.0.2.1', '/a', null)).toBe('rule:3 /a');
+  expect(callerOf(token, '192.0.2.1', '/a', null)).toBe(
     'rule:3 address:192.0.2.1 /a',
+  );
+  // A part the rule names is counted alone.
+  expect(callerOf(each, '192.0.2.1', '/a', 'full')).toBe(
+    'address:192.0.2.1 /a full',
   );
   expect(six('2001:db8:0:1:ffff::7')).toBe(six('2001:db8:0:1::1'));
   expect(six('2001:db8:0:1::1')).not.toBe(six('2001:db8:0:2::1'));

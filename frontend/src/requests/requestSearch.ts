@@ -18,6 +18,11 @@ export interface RequestFilters {
    */
   route?: string;
   /**
+   * The part of the route, `''` for the requests that asked for none.
+   * @default undefined — every part
+   */
+  part?: string;
+  /**
    * `''` for the requests whose service named no source.
    * @default undefined — every source
    */
@@ -112,14 +117,15 @@ export function searchOf(
 }
 
 /**
- * The query of `GET /requests`. A source of `''` is written, since it names
- * the requests without one.
+ * The query of `GET /requests`. A source or a part of `''` is written, since
+ * it names the requests without one.
  * @param filters - which requests
  * @returns the query, without its `?`
  */
 export function requestsSearch(filters: RequestFilters): string {
-  const { source, ...rest } = filters;
+  const { source, part, ...rest } = filters;
   const query = new URLSearchParams(searchOf(rest));
+  if (part !== undefined) query.set('part', part);
   if (source !== undefined) query.set('source', source);
   return query.toString();
 }

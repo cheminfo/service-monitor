@@ -43,6 +43,11 @@ export interface RequestEntry {
    */
   route: string;
   /**
+   * The part of the route it asked for, such as an algorithm; null when the
+   * route has none.
+   */
+  part: string | null;
+  /**
    * The path asked for, without its query.
    */
   path: string;
@@ -112,8 +117,8 @@ export interface RequestCounts {
  */
 export interface RequestGroup extends RequestCounts {
   /**
-   * The source, the route or the access; `''` for a request whose service
-   * named no source.
+   * The source, the access, or the route and its part; `''` for a request
+   * whose service named no source.
    */
   key: string;
   /**
@@ -121,6 +126,17 @@ export interface RequestGroup extends RequestCounts {
    * read without a series.
    */
   counts: number[];
+}
+
+/**
+ * A route, or a part of one, and its counts in the period.
+ */
+export interface RouteGroup extends RequestGroup {
+  route: string;
+  /**
+   * The part; null for the requests that asked for none.
+   */
+  part: string | null;
 }
 
 /**
@@ -151,10 +167,10 @@ export interface RequestStatsResponse {
    */
   byAccess: RequestGroup[];
   /**
-   * Every request, by route, without a series. Empty for the statistics of
+   * Every request, by route and part, with a series. Empty for the statistics of
    * a range, an address, whose counts keep no route.
    */
-  byRoute: RequestGroup[];
+  byRoute: RouteGroup[];
 }
 
 /**

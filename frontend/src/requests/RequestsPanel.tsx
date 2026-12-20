@@ -4,6 +4,7 @@ import {
   HTMLTable,
   SegmentedControl,
   Spinner,
+  Tag,
 } from '@blueprintjs/core';
 import { useCallback, useState } from 'react';
 import { formatDuration, formatInteger } from 'react-cheminfo/core';
@@ -103,7 +104,9 @@ export function RequestsPanel(props: { client: MonitorClient }) {
           />
           <RouteTotals
             stats={stats}
-            onRoute={(route) => setFilters({ ...filters, route })}
+            onRoute={(route, part) =>
+              setFilters({ ...filters, route, part: part ?? '' })
+            }
           />
           <h3>Latest requests</h3>
           <RequestList
@@ -130,15 +133,16 @@ function totalsWords(stats: RequestStatsResponse): string {
 }
 
 /**
- * Each route's totals over the period, the busiest first.
+ * The totals of each route, and of each of its parts, over the period, the
+ * busiest first.
  * @param props - The statistics, and what a route's click does.
  * @param props.stats - The statistics.
- * @param props.onRoute - Shows the route's requests alone.
+ * @param props.onRoute - Shows the requests of the route, or of its part, alone.
  * @returns The table.
  */
 function RouteTotals(props: {
   stats: RequestStatsResponse;
-  onRoute: (route: string) => void;
+  onRoute: (route: string, part: string | null) => void;
 }) {
   const { stats, onRoute } = props;
   if (stats.byRoute.length === 0) return null;
@@ -162,10 +166,15 @@ function RouteTotals(props: {
                   type="button"
                   className="monitor-link"
                   title="Show this route's requests alone"
-                  onClick={() => onRoute(group.key)}
+                  onClick={() => onRoute(group.route, group.part)}
                 >
-                  {group.key}
+                  {group.route}
                 </button>
+                {group.part !== null && (
+                  <Tag minimal className="monitor-part">
+                    {group.part}
+                  </Tag>
+                )}
               </td>
               <td className="monitor-table__count">
                 {formatInteger(group.requests)}

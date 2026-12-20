@@ -25,7 +25,8 @@ export interface RateLimit {
 }
 
 /**
- * What a rule allows on one route, or on every route it does not name.
+ * What a rule allows on one route or one part of it, or on every route it
+ * does not name.
  */
 export interface RouteRule {
   /**
@@ -33,10 +34,16 @@ export interface RouteRule {
    * does not name.
    */
   route: string | null;
+  /**
+   * The part of the route, such as an algorithm; null for every part the rule
+   * does not name. Only a route has parts.
+   */
+  part: string | null;
   policy: AccessPolicy;
   /**
    * The limits of the `limit` policy, the shortest window first, every one of
-   * them held; empty for the other policies. Each route is counted alone.
+   * them held; empty for the other policies. Each route is counted alone, its
+   * parts together but for those the rule names.
    */
   limits: RateLimit[];
 }
@@ -146,6 +153,10 @@ export interface AccessRuleInput {
  */
 export interface RouteRuleInput {
   route: string | null;
+  /**
+   * @default null — every part the rule does not name
+   */
+  part?: string | null;
   policy: AccessPolicy;
   /**
    * Required by the `limit` policy, ignored by the others.

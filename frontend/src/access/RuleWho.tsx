@@ -1,4 +1,5 @@
 import { Icon, Tag } from '@blueprintjs/core';
+import type { ReactNode } from 'react';
 import { formatRelativeTime } from 'react-cheminfo/core';
 
 import type { AccessHost, AccessRule } from '../types.ts';
@@ -23,16 +24,21 @@ export interface RuleWhoProps {
    * Chart the rule's requests, or stop.
    */
   onToggle: () => void;
+  /**
+   * The tokens of the rule, when no line of it shows them.
+   * @default undefined — none
+   */
+  children?: ReactNode;
 }
 
 /**
  * Whose requests a rule names: its label, its token, its addresses with what
- * its host names stand for, and when it ends.
+ * its host names stand for, when it ends, and its tokens.
  * @param props - See {@link RuleWhoProps}.
  * @returns The cell's content.
  */
 export function RuleWho(props: RuleWhoProps) {
-  const { rule, hosts, now, isSelected, onToggle } = props;
+  const { rule, hosts, now, isSelected, onToggle, children } = props;
   const { id, kind, label, addresses, hint, note } = rule;
   const { limitScope, expiresAt } = rule;
   const shown = addresses.slice(0, SHOWN);
@@ -80,6 +86,7 @@ export function RuleWho(props: RuleWhoProps) {
           </Tag>
         </div>
       )}
+      {children}
     </>
   );
 }

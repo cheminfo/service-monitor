@@ -86,7 +86,7 @@ export function AccessPanel(props: AccessPanelProps) {
             onChange={refresh}
           />
           <h3>What the rules say of an address</h3>
-          <AddressCheck client={client} />
+          <AddressCheck client={client} partName={access.settings.partName} />
           <RefusedSection
             client={client}
             rules={access.rules}

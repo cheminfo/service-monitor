@@ -57,18 +57,23 @@ the monitor's routes with the accounts.
   requests or nothing. A limit is a number of requests in a window, from a
   second to 31 days, and several hold at once: 5 in 5 minutes and 20 a day.
 - **The first rule that covers the route decides alone**: the token's, then the
-  one naming the address, the most specific range first, then everyone's. A
-  token may be held to some addresses, and one that is unknown, has ended or
-  comes from another address is refused.
+  one naming the address, the most specific range first, then everyone's. The
+  Access page lists them in that order, and the lines of a rule too: a part of a
+  route, the route, then everything else. A token may be held to some
+  addresses, and one that is unknown, has ended or comes from another address is
+  refused.
 - **Each route is counted alone**, for each address or for all the rule names
   together. An IPv6 client is counted by its /64.
 - **A part of a route may have its own rule.** The host names what a parameter
-  asks for, such as a costly algorithm: the operator sees it beside the routes,
-  and it is judged, counted and recorded apart from them. It may need a token:
-  the known addresses are then refused as any other.
+  asks for, such as a costly algorithm: it is a column beside the route in the
+  rules, in the requests and in the statistics. It may need a token: the known
+  addresses are then refused as any other.
 - **A list holds ranges and host names.** A host name is looked up every five
   minutes, so its rule follows a machine whose address changes; its last
   addresses stay when a lookup fails.
+- **A token is created from a rule**, Everyone's or an address's, and starts
+  from its addresses. The rule shows its tokens on the line they open, or under
+  its name when no line needs one.
 - **A token is shown once.** Its holder sends it as
   `Authorization: Bearer <token>`; only its hash is kept.
 - **A refusal says why and where to ask for more.** The host gives the text and
@@ -239,35 +244,47 @@ await fastify.register(async (scope) => {
 });
 ```
 
-`parts` gives a parameter of a route its own rule. Such a name is used as any
-route: in `initialRules`, in the Access tab, in the statistics. A rule on the
-route itself says nothing of its parts.
+`parts` names the parts of a route, such as the values of a parameter: an
+algorithm, a mode. A rule then says what it allows on a route, and on one of its
+parts, each in a field of its own.
 
 ```ts
 guardAccess(scope, {
   store,
   parts: {
-    names: ['/predict?mode=full'],
+    name: 'algorithm', // the heading of their column, and the word a refused client reads
+    parts: [
+      { route: '/predict', part: 'fast' },
+      { route: '/predict', part: 'network', needsToken: true },
+    ],
     // Read once the query and the body are validated.
-    partOf: (request) =>
-      request.query.mode === 'full' ? '/predict?mode=full' : undefined,
+    partOf: (request) => request.query.algorithm,
   },
   initialRules: [
     {
       kind: 'everyone',
       routes: [
-        { route: null, policy: 'allow' },
-        { route: '/predict?mode=full', policy: 'block' },
+        {
+          route: null,
+          policy: 'limit',
+          limits: [{ requests: 60, windowMs: 60_000 }],
+        },
+        { route: '/predict', part: 'fast', policy: 'allow' },
       ],
     },
   ],
 });
 ```
 
-With `needsToken: true`, the parts are closed until somebody opens them, in a
-database written before too. A token opens those its rule covers; a rule for
-addresses or for everyone opens only those it names, so "every route" is not
-enough. Any other request is answered 401.
+What a rule says of a part comes first, then what it says of the route, then of
+every route. The requests of a route are counted together whatever their part,
+but for a part the rule names, counted alone.
+
+A part with `needsToken` is closed until somebody opens it, in a database
+written before too. A token opens it when its rule covers it; a rule for
+addresses or for everyone only when it names it, so "every route" is not enough.
+Any other request is answered 401. A part of a route the scope does not have
+stops the server, rather than leave it open.
 
 A refused client gets `{ statusCode, error, message, refusal }`: why in one
 sentence then the refusal text, and the reason as a word.
@@ -290,11 +307,11 @@ and `accessChanger` work as `jobRequestConfig` and `jobRequester` do, and
 
 | Route                             | Answers                                                                                                                                          |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /requests`                   | a page of requests, the newest first; `address`, `ruleId`, `route`, `source`, `access`, `failed`, `before`, `limit`                              |
-| `GET /requests/stats`             | the requests of a period by source, by access and by route, by the hour up to a week; `ruleId` or `address`                                      |
+| `GET /requests`                   | a page of requests, the newest first; `address`, `ruleId`, `route`, `part`, `source`, `access`, `failed`, `before`, `limit`                      |
+| `GET /requests/stats`             | the requests of a period by source, by access, and by route and part, by the hour up to a week; `route` and `part`, `ruleId` or `address`        |
 | `GET /requests/addresses`         | the busiest addresses of a period, with the rule that decided each                                                                               |
 | `GET /requests/refused`           | the requests refused over a period by reason, and the addresses refused the most; `address`, `limit`                                             |
-| `GET /access`                     | the routes, the host names and every rule, with its requests over the period and what is used of its limits                                      |
+| `GET /access`                     | the routes and their parts, the host names and every rule, with its requests over the period and what is used of its limits                      |
 | `GET /access/decision`            | what the rules say of `address` on each route, what it used of its limits, and why                                                               |
 | `POST /access/rules`              | add a rule: 201, with the token of a token's rule, the only time it is answered; 400 with the reason, 409 when its addresses already have a rule |
 | `PUT`, `DELETE /access/rules/:id` | change or remove a rule; everyone's is only changed                                                                                              |
@@ -323,12 +340,12 @@ render. The Jobs tab lists every job: what it does, the process running it,
 when it runs, how its last run went and when it runs next, or what it is doing
 now; with `canStartJobs`, a button runs it now, asking first for a job that
 says what it costs. The Requests tab charts the requests of a period by
-source, access or route, totals each route, and lists the latest requests,
-filtered by address, rule, source, access or failure. The Access tab lists
-every rule, a row for each route it names and a column for each window, with
-its requests (a click charts them); then what the rules say of one address, the
-refused addresses by reason, the busiest addresses, and the text a refused
-client reads. With `canManageAccess`, all of it is changed there.
+source, access or route, totals each route and each of its parts, and lists the
+latest requests, filtered by address, rule, source, access or failure. The
+Access tab lists every rule, a row for each route or part it names or leaves
+closed and a column for each window, with its requests (a click charts them);
+then what the rules say of one address, the refused addresses by reason, the
+busiest addresses, and the text a refused client reads. With `canManageAccess`, all of it is changed there.
 `<LogsViewer>`, `<ProcessesTable>`, `<JobsTable>`, `<HostPanel>`,
 `<HealthChecks>`, `<RequestsPanel>` and `<AccessPanel>` are its parts, for a
 host whose page holds more. The panels are styled with

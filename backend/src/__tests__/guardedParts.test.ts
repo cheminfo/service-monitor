@@ -1,11 +1,6 @@
-import type { FastifyRequest } from 'fastify';
-import Fastify from 'fastify';
-import { expect, onTestFinished, test } from 'vitest';
+import { expect, test } from 'vitest';
 
 import { checkAddress } from '../access/accessCounts.ts';
-import { guardAccess } from '../access/guardAccess.ts';
-import type { GuardedParts } from '../access/guardedParts.ts';
-import { recordRequests } from '../requests/recordRequests.ts';
 import type { MonitorStore } from '../store/MonitorStore.ts';
 
 import { openStore } from './fixtures.ts';
@@ -17,15 +12,13 @@ import {
   on,
   ruleEveryone,
 } from './guardedServer.ts';
+import { CLOSED, ITEMS, serveParts } from './partsServer.ts';
 
-const ITEMS = '/items';
-const FULL = '/items?mode=full';
 const MINUTE = 60_000;
-const PROPERTIES = { mode: { enum: ['quick', 'full'], default: 'quick' } };
 
 test('a part of a route has its own rule, whether its parameter is in the query or in the body', async () => {
   const store = await openStore();
-  ruleEveryone(store, [on(null, 'allow'), on(FULL, 'block')]);
+  ruleEveryone(store, [on(null, 'allow'), on(ITEMS, 'block', 'full')]);
   const { ask } = await serveParts(store);
 
   const quick = await ask('GET');
@@ -36,29 +29,47 @@ test('a part of a route has its own rule, whether its parameter is in the query 
   expect([quick.statusCode, quickBody.statusCode]).toStrictEqual([200, 200]);
   expect([full.statusCode, fullBody.statusCode]).toStrictEqual([403, 403]);
   expect(full.json<{ message: string }>().message).toBe(
-    '203.0.113.5 may not use /items?mode=full: only the addresses this service knows and the holders of a token may. To use this service more, ask its operator.',
+    '203.0.113.5 may not use /items with mode full: only the addresses this service knows and the holders of a token may. To use this service more, ask its operator.',
   );
 });
 
-test('a part is counted apart from its route', async () => {
+test('the parts of a route are counted together, but for one the rule names', async () => {
+  const limits = [{ requests: 1, windowMs: MINUTE }];
+  const together = await openStore();
+  ruleEveryone(together, everywhere(limits));
+  const apart = await openStore();
+  ruleEveryone(apart, [on(null, limits), on(ITEMS, limits, 'full')]);
+
+  await expect(statusesOf(together)).resolves.toStrictEqual([
+    200, 429, 429, 429,
+  ]);
+  await expect(statusesOf(apart)).resolves.toStrictEqual([200, 200, 429, 429]);
+});
+
+test('what a rule says of a part comes before what it says of its route', async () => {
   const store = await openStore();
-  ruleEveryone(store, everywhere([{ requests: 1, windowMs: MINUTE }]));
+  ruleEveryone(store, [
+    on(null, 'allow'),
+    on(ITEMS, 'block'),
+    on(ITEMS, 'allow', 'full'),
+  ]);
   const { ask } = await serveParts(store);
 
-  const statuses: number[] = [];
-  for (const mode of [undefined, 'full', undefined, 'full']) {
-    // eslint-disable-next-line no-await-in-loop -- the limit counts them in order
-    const response = await ask('GET', mode);
-    statuses.push(response.statusCode);
-  }
+  const quick = await ask('GET', 'quick');
+  const full = await ask('GET', 'full');
 
-  expect(statuses).toStrictEqual([200, 200, 429, 429]);
+  expect([quick.statusCode, full.statusCode]).toStrictEqual([403, 200]);
+  expect(quick.json<{ message: string }>().message).toContain(
+    'may not use /items: ',
+  );
 });
 
 test('a token opens the part it names, and only that one', async () => {
   const store = await openStore();
   ruleEveryone(store, [on(null, 'block')]);
-  const { token } = await addToken(store, 'Customer', [on(FULL, 'allow')]);
+  const { token } = await addToken(store, 'Customer', [
+    on(ITEMS, 'allow', 'full'),
+  ]);
   const { ask } = await serveParts(store);
 
   const full = await ask('POST', 'full', bearer(token));
@@ -71,8 +82,10 @@ test('a part that needs a token refuses the first request of any address without
   const store = await openStore();
   const network = addRule(store, 'Known', ['203.0.113.0/24'], 'allow');
   const { token } = await addToken(store, 'Customer', 'allow');
-  const quickOnly = await addToken(store, 'Other', [on(ITEMS, 'allow')]);
-  const { ask } = await serveParts(store, { needsToken: true });
+  const quickOnly = await addToken(store, 'Other', [
+    on(ITEMS, 'allow', 'quick'),
+  ]);
+  const { ask } = await serveParts(store, CLOSED);
 
   const known = await ask('GET', 'full');
   const unknown = await ask('POST', 'full', {
@@ -89,7 +102,7 @@ test('a part that needs a token refuses the first request of any address without
     statusCode: 401,
     error: 'Unauthorized',
     message:
-      '/items?mode=full needs a token that opens it, sent as "Authorization: Bearer <token>". To use this service more, ask its operator.',
+      '/items with mode full needs a token that opens it, sent as "Authorization: Bearer <token>". To use this service more, ask its operator.',
     refusal: 'unlisted',
   });
   expect([unknown.statusCode, quick.statusCode]).toStrictEqual([401, 200]);
@@ -98,89 +111,71 @@ test('a part that needs a token refuses the first request of any address without
 
   const said = checkAddress(store, '203.0.113.5', Date.now());
 
+  // "quick" is treated as its route, so it has no line of its own.
   expect(
-    said.routes.map(({ route, verdict, rule, reason }) => [
+    said.routes.map(({ route, part, verdict, needsToken, rule, reason }) => [
       route,
+      part,
       verdict,
+      needsToken,
       rule?.id,
       reason,
     ]),
   ).toStrictEqual([
-    [ITEMS, 'allow', network.id, '"Known" is served without limit.'],
-    [FULL, 'block', network.id, 'This route needs a token.'],
+    [
+      ITEMS,
+      null,
+      'allow',
+      false,
+      network.id,
+      '"Known" is served without limit.',
+    ],
+    [ITEMS, 'full', 'block', true, network.id, '"full" needs a token.'],
   ]);
 });
 
-test('a rule that names a part opens it without a token', async () => {
+test('a rule that names a part opens it without a token; one that names its route does not', async () => {
   const store = await openStore();
-  ruleEveryone(store, [on(null, 'allow'), on(FULL, 'allow')]);
-  const { ask } = await serveParts(store, { needsToken: true });
+  addRule(store, 'Route', ['198.51.100.7'], [on(ITEMS, 'allow')]);
+  ruleEveryone(store, [on(null, 'allow'), on(ITEMS, 'allow', 'full')]);
+  addRule(store, 'Part', ['203.0.113.5'], [on(ITEMS, 'block', 'full')]);
+  const { ask } = await serveParts(store, CLOSED);
+  const statusFrom = async (address: string) => {
+    const reply = await ask('GET', 'full', { 'x-forwarded-for': address });
+    return reply.statusCode;
+  };
 
-  const full = await ask('GET', 'full');
+  // The rule of 198.51.100.7 says nothing of the part, so everyone's decides.
+  await expect(statusFrom('198.51.100.7')).resolves.toBe(200);
+  await expect(statusFrom('203.0.113.5')).resolves.toBe(401);
 
-  expect(full.statusCode).toBe(200);
+  ruleEveryone(store, [on(null, 'allow')]);
+
+  await expect(statusFrom('198.51.100.7')).resolves.toBe(401);
 });
 
-test('the operator sees the parts beside the routes, and each request with its part', async () => {
+test('a part of a route the scope does not have stops the server', async () => {
   const store = await openStore();
-  const { ask, fastify } = await serveParts(store);
-  await ask('GET');
-  await ask('POST', 'full');
-  const wrong = await ask('GET', 'other');
-  await fastify.close();
 
-  expect(store.access.routes()).toStrictEqual([ITEMS, FULL]);
-  expect(wrong.statusCode).toBe(400);
-
-  const routes = store.requests
-    .page({})
-    .requests.map(({ route, path, status }) => [route, path, status]);
-
-  expect(routes).toStrictEqual([
-    [ITEMS, ITEMS, 400],
-    [FULL, ITEMS, 200],
-    [ITEMS, ITEMS, 200],
-  ]);
+  await expect(
+    serveParts(store, [{ route: '/item', part: 'full', needsToken: true }]),
+  ).rejects.toThrow(
+    'The part "full" is of /item, a route this scope does not have',
+  );
 });
 
 /**
- * A server whose `/items` is guarded apart when its `mode` is `full`.
- * @param store - the store
- * @param options - how the part is guarded
- * @returns the instance, and the means to ask it
+ * What is answered to a quick request, a full one, then both again.
+ * @param store - the store, its rules written
+ * @returns the statuses, in the order asked
  */
-async function serveParts(
-  store: MonitorStore,
-  options: Pick<GuardedParts, 'needsToken'> = {},
-) {
-  const fastify = Fastify({ trustProxy: true });
-  onTestFinished(() => fastify.close());
-  recordRequests(fastify, { store, flushMs: 10 });
-  guardAccess(fastify, { store, parts: { names: [FULL], partOf, ...options } });
-  const schema = { type: 'object', properties: PROPERTIES };
-  fastify.get(ITEMS, { schema: { querystring: schema } }, () => ({ ok: true }));
-  fastify.post(ITEMS, { schema: { body: schema } }, () => ({ ok: true }));
-  await fastify.ready();
-
-  const ask = (
-    method: 'GET' | 'POST',
-    mode?: string,
-    headers: Record<string, string> = {},
-  ) =>
-    fastify.inject({
-      method,
-      url: ITEMS,
-      headers: { 'x-forwarded-for': '203.0.113.5', ...headers },
-      [method === 'GET' ? 'query' : 'payload']: mode ? { mode } : {},
-    });
-  return { fastify, ask };
-}
-
-function partOf(request: FastifyRequest): string | undefined {
-  const { mode } = (
-    request.method === 'GET' ? request.query : request.body
-  ) as {
-    mode?: string;
-  };
-  return mode === 'full' ? FULL : undefined;
+async function statusesOf(store: MonitorStore): Promise<number[]> {
+  const { ask } = await serveParts(store);
+  const statuses: number[] = [];
+  for (const mode of [undefined, 'full', undefined, 'full']) {
+    // eslint-disable-next-line no-await-in-loop -- the limit counts them in order
+    const response = await ask('GET', mode);
+    statuses.push(response.statusCode);
+  }
+  return statuses;
 }

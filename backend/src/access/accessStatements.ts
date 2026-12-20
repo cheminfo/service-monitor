@@ -1,7 +1,12 @@
 import type { DatabaseSync } from 'node:sqlite';
 
 import { TypedStatement } from '../store/TypedStatement.ts';
-import type { AccessHost, AccessRule, AccessSettings } from '../types.ts';
+import type {
+  AccessHost,
+  AccessRule,
+  AccessSettings,
+  GuardedRoute,
+} from '../types.ts';
 
 /**
  * A row of `access_rules`.
@@ -27,6 +32,23 @@ interface HostRow extends Omit<AccessHost, 'addresses'> {
    */
   addresses: string;
 }
+
+/**
+ * A row of `access_routes`.
+ */
+interface RouteRow {
+  route: string;
+  /**
+   * `''` for the route itself.
+   */
+  part: string;
+  needsToken: 0 | 1;
+}
+
+/**
+ * A row of `access_settings`, its `partName` being `''` for none.
+ */
+type SettingsRow = AccessSettings & { partName: string };
 
 /**
  * What a refused client is told when neither the host nor the operator wrote
@@ -69,11 +91,11 @@ export function prepareAccessStatements(database: DatabaseSync) {
     removeRule: prepare<never>(
       "DELETE FROM access_rules WHERE id = ? AND kind != 'everyone'",
     ),
-    routes: prepare<{ route: string; needsToken: 0 | 1 }>(
-      'SELECT route, needsToken FROM access_routes ORDER BY route',
+    routes: prepare<RouteRow>(
+      'SELECT route, part, needsToken FROM access_routes ORDER BY route, part',
     ),
     declareRoute: prepare<never>(
-      `INSERT INTO access_routes (route, needsToken) VALUES (?, ?)
+      `INSERT INTO access_routes (route, part, needsToken) VALUES (?, ?, ?)
        ON CONFLICT DO UPDATE SET needsToken = excluded.needsToken
        WHERE needsToken != excluded.needsToken`,
     ),
@@ -91,8 +113,9 @@ export function prepareAccessStatements(database: DatabaseSync) {
       `DELETE FROM access_hosts
        WHERE host NOT IN (SELECT value FROM json_each(?))`,
     ),
-    settings: prepare<AccessSettings>(
-      `SELECT refusalMessage, defaultRefusalMessage, updatedAt, changedBy
+    settings: prepare<SettingsRow>(
+      `SELECT refusalMessage, defaultRefusalMessage, partName, updatedAt,
+         changedBy
        FROM access_settings WHERE id = 1`,
     ),
     writeSettings: prepare<never>(
@@ -102,6 +125,10 @@ export function prepareAccessStatements(database: DatabaseSync) {
     declareRefusalMessage: prepare<never>(
       `UPDATE access_settings SET defaultRefusalMessage = ?1
        WHERE id = 1 AND defaultRefusalMessage != ?1`,
+    ),
+    declarePartName: prepare<never>(
+      `UPDATE access_settings SET partName = ?1
+       WHERE id = 1 AND partName != ?1`,
     ),
     // Untouched: never seeded, and no operator ever wrote a rule.
     claimSeeding: prepare<never>(
@@ -137,6 +164,16 @@ export function ruleOf(row: RuleRow): AccessRule {
     updatedAt: row.updatedAt,
     changedBy: row.changedBy,
   };
+}
+
+/**
+ * A guarded route as the routes answer it.
+ * @param row - the row
+ * @returns the route, or the part
+ */
+export function guardedRouteOf(row: RouteRow): GuardedRoute {
+  const { route, part, needsToken } = row;
+  return { route, part: part || null, needsToken: needsToken === 1 };
 }
 
 /**

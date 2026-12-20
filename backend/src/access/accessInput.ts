@@ -10,6 +10,7 @@ import type {
 } from '../types.ts';
 
 import { parseHostName, parseRange } from './addressRange.ts';
+import { routeKey } from './guardedParts.ts';
 
 /**
  * The longest window of a limit: 31 days.
@@ -107,22 +108,29 @@ function checkAddresses(addresses: readonly string[]): string[] | string {
 }
 
 /**
- * Read what a rule allows on each route: each route once, the one for every
- * other route first.
+ * Read what a rule allows on each route: each route and each part once, the
+ * one for every other route first, and each route before its parts.
  * @param routes - what the operator wrote
  * @returns them, or the sentence that says what is wrong with them
  */
 function checkRoutes(routes: readonly RouteRuleInput[]): RouteRule[] | string {
-  const checked = new Map<string | null, RouteRule>();
-  for (const { route, policy, limits = [] } of routes) {
-    const name = route ?? 'every route';
-    if (checked.has(route)) return `${name} is there twice.`;
+  const checked = new Map<string, RouteRule>();
+  for (const { route, part: asked, policy, limits = [] } of routes) {
+    const part = asked || null;
+    if (route === null && part !== null) {
+      return `"${part}" is a part of a route: say of which one.`;
+    }
+    const key = routeKey(route, part);
+    const name = key || 'every route';
+    if (checked.has(key)) return `${name} is there twice.`;
     const settled = checkLimits(policy, limits, name);
     if (typeof settled === 'string') return settled;
-    checked.set(route, { route, policy, limits: settled });
+    checked.set(key, { route, part, policy, limits: settled });
   }
-  return [...checked.values()].toSorted((a, b) =>
-    (a.route ?? '').localeCompare(b.route ?? ''),
+  return [...checked.values()].toSorted(
+    (a, b) =>
+      (a.route ?? '').localeCompare(b.route ?? '') ||
+      (a.part ?? '').localeCompare(b.part ?? ''),
   );
 }
 

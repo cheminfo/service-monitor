@@ -110,13 +110,17 @@ export function RequestList(props: RequestListProps) {
                 address: undefined,
                 ruleId: undefined,
                 route: undefined,
+                part: undefined,
               });
             }}
           />
         )}
       </form>
       {filters.route !== undefined && (
-        <p className="monitor-note">Only {filters.route}.</p>
+        <p className="monitor-note">
+          Only {filters.route}
+          {filters.part ? ` with ${filters.part}` : ''}.
+        </p>
       )}
       {filters.ruleId !== undefined && (
         <p className="monitor-note">Only rule #{filters.ruleId}.</p>

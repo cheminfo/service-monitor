@@ -12,7 +12,7 @@ import {
 } from '../../__tests__/dom.ts';
 import { NOW } from '../../__tests__/fixtures.ts';
 
-import { CARBON, PROTON } from './accessFixtures.ts';
+import { CARBON, PROTON, WITH_PARTS } from './accessFixtures.ts';
 import { fieldOf, openPanel, selectOf } from './openPanel.tsx';
 
 const MINUTE = 60_000;
@@ -32,13 +32,13 @@ afterEach(() => {
 
 test('a token is created for an address, with limits of its own on each route, and shown once', async () => {
   const { host, changed } = await openPanel();
-  click(byText(host, 'button', 'Create a token'));
+  click(host.querySelector('[aria-label="Create a token for Everyone"]'));
   await advance();
   typeInto(document.querySelector('#rule-label'), 'Acme');
   typeInto(document.querySelector('#rule-addresses'), '203.0.113.9');
   pick(selectOf('What every route may be sent'), 'block');
   pick(selectOf('What carbon may be sent'), 'allow');
-  typeInto(fieldOf('Requests of proton in 5 min'), '50');
+  typeInto(fieldOf('Requests of proton in 1 min'), '50');
   typeInto(fieldOf('Requests of proton in 30 days'), '5000');
   click(byText(document, 'button', 'Save'));
   await advance();
@@ -52,13 +52,14 @@ test('a token is created for an address, with limits of its own on each route, a
         label: 'Acme',
         addresses: ['203.0.113.9'],
         routes: [
-          { route: null, policy: 'block', limits: [] },
-          { route: CARBON, policy: 'allow', limits: [] },
+          { route: null, part: null, policy: 'block', limits: [] },
+          { route: CARBON, part: null, policy: 'allow', limits: [] },
           {
             route: PROTON,
+            part: null,
             policy: 'limit',
             limits: [
-              { requests: 50, windowMs: 5 * MINUTE },
+              { requests: 50, windowMs: MINUTE },
               { requests: 5000, windowMs: 30 * DAY },
             ],
           },
@@ -105,6 +106,7 @@ test('the rule of everyone is changed on one route, and offers neither a name no
         routes: [
           {
             route: null,
+            part: null,
             policy: 'limit',
             limits: [
               { requests: 5, windowMs: 5 * MINUTE },
@@ -113,6 +115,7 @@ test('the rule of everyone is changed on one route, and offers neither a name no
           },
           {
             route: PROTON,
+            part: null,
             policy: 'limit',
             limits: [{ requests: 2, windowMs: 5 * MINUTE }],
           },
@@ -156,3 +159,51 @@ test('a rule is removed only once confirmed, and a refusal is said', async () =>
     'It is locked.',
   );
 });
+
+test('an algorithm has a row of its own, closed until the rule names it', async () => {
+  const { host, changed } = await openPanel({ access: WITH_PARTS });
+  click(host.querySelector('[aria-label="Change Lab"]'));
+  await advance();
+
+  expect(
+    textsOf(document, '.monitor-limits thead th').slice(0, 3),
+  ).toStrictEqual(['Route', 'Algorithm', 'May send']);
+
+  expect([
+    pickedOf('every route'),
+    pickedOf('carbon'),
+    pickedOf('carbon hose'),
+    pickedOf('carbon nn'),
+  ]).toStrictEqual([
+    'Unlimited',
+    'As every route',
+    'As every route',
+    'Needs a token',
+  ]);
+
+  typeInto(fieldOf('Requests of carbon nn in 1 min'), '10');
+  click(byText(document, 'button', 'Save'));
+  await advance();
+
+  expect(changed[0]?.body).toMatchObject({
+    routes: [
+      { route: null, part: null, policy: 'allow' },
+      {
+        route: CARBON,
+        part: 'nn',
+        policy: 'limit',
+        limits: [{ requests: 10, windowMs: MINUTE }],
+      },
+      { route: PROTON, part: null, policy: 'block' },
+    ],
+  });
+});
+
+/**
+ * What the select of a row says.
+ * @param name - the row's name
+ * @returns the words picked
+ */
+function pickedOf(name: string) {
+  return selectOf(`What ${name} may be sent`).selectedOptions[0]?.textContent;
+}

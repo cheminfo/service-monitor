@@ -61,6 +61,11 @@ export const RUN_TAGS: Readonly<
   interrupted: { text: 'Interrupted', intent: 'warning' },
 };
 
-function capitalize(text: string): string {
+/**
+ * A text with its first letter in capital.
+ * @param text - the text
+ * @returns it
+ */
+export function capitalize(text: string): string {
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 }

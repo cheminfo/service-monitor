@@ -1,12 +1,12 @@
 /**
  * Short names for routes: the path they all start with is left out.
- * @param routes - the routes, as declared
+ * @param routes - the routes, as declared, whatever their order and their repeats
  * @returns the short name of a route; the route itself when it does not start as the others
  */
 export function routeNames(
   routes: readonly string[],
 ): (route: string) => string {
-  const start = routes.length < 2 ? '' : commonStart(routes);
+  const start = new Set(routes).size < 2 ? '' : commonStart(routes);
   return (route) =>
     start !== '' && route.startsWith(start) ? route.slice(start.length) : route;
 }

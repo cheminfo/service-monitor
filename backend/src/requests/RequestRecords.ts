@@ -64,6 +64,7 @@ export class RequestRecords {
           row.durationMs,
           row.method,
           row.route,
+          row.part,
           row.path,
           row.status,
           row.address,
@@ -111,13 +112,19 @@ export class RequestRecords {
    * The statistics of every request in a period, from the counts by hour.
    * @param period - the period, from `statsPeriod`
    * @param route - only this route
+   * @param part - only this part of it, `''` for the requests without one
    * @returns them
    */
-  stats(period: StatsPeriod, route?: string): RequestStatsResponse {
+  stats(
+    period: StatsPeriod,
+    route?: string,
+    part?: string,
+  ): RequestStatsResponse {
     const rows = this.#statements.hours.all(period.from, period.to);
     const statsRows: StatsRow[] = [];
     for (const row of rows) {
       if (route !== undefined && row.route !== route) continue;
+      if (part !== undefined && row.part !== part) continue;
       statsRows.push({ ...row, time: row.hour });
     }
     return foldStats(period, statsRows);

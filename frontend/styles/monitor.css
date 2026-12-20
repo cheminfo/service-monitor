@@ -446,7 +446,7 @@
 
 /* What a rule allows: a row for each route, a small field for each window. */
 .monitor-rule-dialog {
-  width: min(60rem, 95vw);
+  width: min(66rem, 95vw);
 }
 
 .monitor-limits {
@@ -470,7 +470,22 @@
   width: 4rem;
 }
 
+/* A part under its route: the route is said again, quietly. */
+.monitor-limits__part th {
+  color: var(--text-faint);
+}
+
+/* The part of a route, beside its path. */
+.monitor-part {
+  margin-left: 0.4rem;
+}
+
 /* The rules: a body for each one, a line between two. */
+/* `15 min` stays on one line. */
+.monitor-rules th {
+  white-space: nowrap;
+}
+
 .monitor-rules tbody tr:first-child > td {
   border-top: 1px solid var(--border);
 }
@@ -488,8 +503,21 @@
   font-size: 0.8125rem;
 }
 
-.monitor-table .monitor-rule__policy {
-  text-align: center;
+/* A policy without limits, then the tokens that open the line. */
+.monitor-rule__policy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem 0.6rem;
+}
+
+/* The tokens of a rule none of whose lines needs one, under its name. */
+.monitor-rule__tokens {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem 0.6rem;
 }
 
 .monitor-table .monitor-rule__do {

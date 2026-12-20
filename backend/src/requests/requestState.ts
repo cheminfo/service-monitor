@@ -29,9 +29,9 @@ export interface RequestState {
    */
   at: number;
   /**
-   * The route it was judged on, or the part of it; null before.
+   * The part of its route it asks for; null for none, and before it is judged.
    */
-  route: string | null;
+  part: string | null;
   access: RequestAccess;
   ruleId: number | null;
   refusal: RefusalReason | null;
@@ -51,7 +51,7 @@ export function requestState(request: FastifyRequest): RequestState {
   if (state === undefined) {
     state = {
       at: Date.now(),
-      route: null,
+      part: null,
       access: 'allowed',
       ruleId: null,
       refusal: null,

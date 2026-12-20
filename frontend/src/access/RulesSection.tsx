@@ -48,7 +48,7 @@ export interface RulesSectionProps {
 export function RulesSection(props: RulesSectionProps) {
   const { client, access, bounds, canManage, selection, onSelect } = props;
   const { edited, onEdit, onChange } = props;
-  const { rules, routes, hosts } = access;
+  const { rules, routes, hosts, settings } = access;
   const [created, setCreated] = useState<CreatedAccessRule>();
   const [removing, setRemoving] = useState<AccessRuleView>();
   const selectedId = selection?.kind === 'rule' ? selection.id : undefined;
@@ -64,30 +64,25 @@ export function RulesSection(props: RulesSectionProps) {
               body: (
                 <>
                   <p>
-                    The rule of the token, then the rule naming the address,
-                    then Everyone.
+                    Read the list from the top: the first line that covers the
+                    request decides alone.
                   </p>
-                  <p>The first one that covers the route decides alone.</p>
+                  <p>
+                    The tokens come first, then the addresses, the smallest
+                    range first, then Everyone.
+                  </p>
                 </>
               ),
             }}
           />
         </h3>
         {canManage && (
-          <>
-            <Button
-              size="small"
-              icon="add"
-              text="Add addresses"
-              onClick={() => onEdit({ kind: 'addresses', addresses: [] })}
-            />
-            <Button
-              size="small"
-              icon="key"
-              text="Create a token"
-              onClick={() => onEdit({ kind: 'token', addresses: [] })}
-            />
-          </>
+          <Button
+            size="small"
+            icon="add"
+            text="Add addresses"
+            onClick={() => onEdit({ kind: 'addresses', addresses: [] })}
+          />
         )}
       </div>
       {created?.token !== undefined && (
@@ -101,6 +96,7 @@ export function RulesSection(props: RulesSectionProps) {
         rules={rules}
         hosts={hosts}
         routes={routes}
+        partName={settings.partName}
         selectedId={selectedId}
         onSelect={(id) =>
           onSelect(id === undefined ? undefined : { kind: 'rule', id })
@@ -121,6 +117,7 @@ export function RulesSection(props: RulesSectionProps) {
         <RuleDialog
           edited={edited}
           routes={routes}
+          partName={settings.partName}
           onClose={() => onEdit(undefined)}
           onSave={async (input) => {
             if ('id' in edited) await client.changeRule(edited.id, input);

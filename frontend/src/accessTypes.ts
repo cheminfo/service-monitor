@@ -20,6 +20,11 @@ export interface AccessSettings {
    */
   defaultRefusalMessage: string;
   /**
+   * What the parts of the routes are, in lowercase, such as `algorithm`; null
+   * when no route has any.
+   */
+  partName: string | null;
+  /**
    * When the settings were last changed, in unix milliseconds; null before.
    */
   updatedAt: number | null;
@@ -37,6 +42,25 @@ export interface AccessSettingsInput {
 }
 
 /**
+ * A route the rules guard, or a part of one.
+ */
+export interface GuardedRoute {
+  /**
+   * The route as declared: `/v1/items/:id`.
+   */
+  route: string;
+  /**
+   * The part; null for the route itself.
+   */
+  part: string | null;
+  /**
+   * Whether it needs a token: a rule for addresses or for everyone opens it
+   * only when it names it.
+   */
+  needsToken: boolean;
+}
+
+/**
  * Every rule with its requests in a period.
  */
 export interface AccessResponse {
@@ -44,11 +68,12 @@ export interface AccessResponse {
   to: number;
   settings: AccessSettings;
   /**
-   * The routes the rules guard, as declared.
+   * The routes the rules guard, each before its parts.
    */
-  routes: string[];
+  routes: GuardedRoute[];
   /**
-   * The rules: everyone's, then the addresses', then the tokens', by label.
+   * The rules, in the order they are tried: the tokens', the addresses', the
+   * most specific range first, then everyone's.
    */
   rules: AccessRuleView[];
   /**
@@ -67,6 +92,11 @@ export interface AccessRuleView extends AccessRule {
    * the others.
    */
   usage: RouteUsage[];
+  /**
+   * The rules of the tokens that may be used from its addresses and have not
+   * ended, by id; empty for the rule of a token.
+   */
+  tokenIds: number[];
 }
 
 /**
@@ -101,6 +131,11 @@ export interface LimitUsage extends RateLimit {
  */
 export interface RouteUsage extends LimitUsage {
   route: string;
+  /**
+   * The part counted alone, since the rule names it; null for all the others
+   * together.
+   */
+  part: string | null;
 }
 
 /**
@@ -138,6 +173,19 @@ export interface AccessDecision {
    */
   route: string | null;
   /**
+   * The part of the route asked for; null when none was.
+   */
+  part: string | null;
+  /**
+   * The part when the rule names it, its requests then being counted alone;
+   * null when the rule speaks of the whole route or of every one.
+   */
+  namedPart: string | null;
+  /**
+   * Whether the part needs a token.
+   */
+  needsToken: boolean;
+  /**
    * The rule that decides; null for a token no rule knows.
    */
   rule: AccessRule | null;
@@ -157,7 +205,8 @@ export interface AccessDecision {
 }
 
 /**
- * What the rules say of an address without a token, on each route.
+ * What the rules say of an address without a token, on each route, and on the
+ * parts they treat otherwise than their route.
  */
 export interface AddressCheckResponse {
   /**

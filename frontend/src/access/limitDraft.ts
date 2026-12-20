@@ -9,6 +9,7 @@ const DAY = 24 * HOUR;
  * The windows a limit is offered for, the shortest first.
  */
 export const WINDOWS: readonly number[] = [
+  MINUTE,
   5 * MINUTE,
   15 * MINUTE,
   HOUR,

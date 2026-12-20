@@ -1,16 +1,30 @@
-import { Button, Tag } from '@blueprintjs/core';
+import { Button } from '@blueprintjs/core';
 import { formatInteger, formatRelativeTime } from 'react-cheminfo/core';
 
-import type { AccessHost, AccessRuleView, RouteRule } from '../types.ts';
+import type {
+  AccessHost,
+  AccessRuleView,
+  GuardedRoute,
+  RouteRule,
+} from '../types.ts';
 
+import { LimitCells } from './LimitCells.tsx';
+import { LineTokens } from './LineTokens.tsx';
 import { RuleWho } from './RuleWho.tsx';
-import { POLICY_TAGS, usedOf } from './accessWords.ts';
+import type { EditedRule } from './ruleDraft.ts';
+import { rowName } from './ruleDraft.ts';
+import type { RuleLine } from './ruleLines.ts';
+import { linesOf, tokensOpening } from './ruleLines.ts';
 
 /**
  * A rule, and the columns around it.
  */
 export interface RuleRowsProps {
   rule: AccessRuleView;
+  /**
+   * Every rule, to find the tokens that open a line.
+   */
+  rules: readonly AccessRuleView[];
   hosts: readonly AccessHost[];
   /**
    * The windows of the table's columns, in milliseconds.
@@ -21,15 +35,28 @@ export interface RuleRowsProps {
    */
   nameOf: (route: string) => string;
   /**
+   * The routes the rules guard, and their parts.
+   */
+  guarded: readonly GuardedRoute[];
+  /**
+   * Whether the table has a column for the parts.
+   */
+  hasParts: boolean;
+  /**
    * The current instant, in unix milliseconds.
    */
   now: number;
   isSelected: boolean;
   onToggle: () => void;
   /**
+   * Chart the requests of another rule.
+   */
+  onSelect: (id: number) => void;
+  /**
+   * Open the rule to change it, or start a token for one of its lines.
    * @default undefined — the rule is read, not changed
    */
-  onEdit?: (rule: AccessRuleView) => void;
+  onEdit?: (edited: EditedRule) => void;
   /**
    * @default undefined — the rule is read, not removed
    */
@@ -37,24 +64,43 @@ export interface RuleRowsProps {
 }
 
 /**
- * A rule: whose it is, a row of limits for each route it names, what it was
- * asked over the period, and the buttons that change it.
+ * A rule: whose it is, a row for each route and each part it names and each
+ * part it leaves closed, in the order they are tried, what it was asked over
+ * the period, and the buttons that change it. Its tokens stand on the lines
+ * they open, or under its name when no line needs one.
  * @param props - See {@link RuleRowsProps}.
  * @returns The rows, in a body of their own.
  */
 export function RuleRows(props: RuleRowsProps) {
   const { rule, hosts, windows, nameOf, now, isSelected, onToggle } = props;
-  const { onEdit, onRemove } = props;
-  const { counts, routes, label, kind } = rule;
-  const span = routes.length;
+  const { onEdit, onRemove, guarded, hasParts, rules, onSelect } = props;
+  const { counts, label, kind, addresses } = rule;
+  const lines = linesOf(rule, guarded);
+  const span = lines.length;
+  const hasTokenLine = lines.some((line) => line.needsToken);
+  const tokensOf = (line?: RuleLine) => {
+    const { route = null, part = null } = line ?? {};
+    const name = rowName({ route: route && nameOf(route), part });
+    const routes: RouteRule[] = [{ route, part, policy: 'limit', limits: [] }];
+    return (
+      <LineTokens
+        tokens={tokensOpening(rule, line, rules)}
+        name={line === undefined ? label : `${name}, from ${label}`}
+        onSelect={onSelect}
+        onCreate={
+          onEdit && (() => onEdit({ kind: 'token', addresses, routes }))
+        }
+      />
+    );
+  };
   return (
     <tbody
       data-testid="monitor-rule"
       data-selected={isSelected ? 'true' : undefined}
       className={isSelected ? 'monitor-row--selected' : undefined}
     >
-      {routes.map((row, index) => (
-        <tr key={row.route}>
+      {lines.map((line, index) => (
+        <tr key={rowName(line)}>
           {index === 0 && (
             <td rowSpan={span} className="monitor-rule__who">
               <RuleWho
@@ -63,17 +109,28 @@ export function RuleRows(props: RuleRowsProps) {
                 now={now}
                 isSelected={isSelected}
                 onToggle={onToggle}
-              />
+              >
+                {kind !== 'token' && !hasTokenLine && (
+                  <div className="monitor-rule__tokens">{tokensOf()}</div>
+                )}
+              </RuleWho>
             </td>
           )}
-          <td className="monitor-nowrap" title={row.route ?? undefined}>
-            {row.route === null
+          <td className="monitor-nowrap" title={line.route ?? undefined}>
+            {line.route === null
               ? span === 1
                 ? 'Every route'
-                : 'Other routes'
-              : nameOf(row.route)}
+                : 'Everything else'
+              : nameOf(line.route)}
           </td>
-          <LimitCells rule={rule} row={row} windows={windows} />
+          {hasParts && (
+            <td className="monitor-nowrap">
+              {line.part ?? <span className="monitor-faint">any</span>}
+            </td>
+          )}
+          <LimitCells rule={rule} row={line.said} windows={windows}>
+            {line.needsToken && tokensOf(line)}
+          </LimitCells>
           {index === 0 && (
             <>
               <td rowSpan={span} className="monitor-table__count">
@@ -121,53 +178,4 @@ export function RuleRows(props: RuleRowsProps) {
       ))}
     </tbody>
   );
-}
-
-/**
- * What a rule allows on a route, a cell for each window: the most requests,
- * after what is used of it when the rule's requests count together.
- * @param props - The rule, the route's row and the windows.
- * @param props.rule - The rule.
- * @param props.row - What it allows on the route.
- * @param props.windows - The windows of the columns.
- * @returns The cells; a single one for a policy without limits.
- */
-function LimitCells(props: {
-  rule: AccessRuleView;
-  row: RouteRule;
-  windows: readonly number[];
-}) {
-  const { rule, row, windows } = props;
-  if (row.policy !== 'limit') {
-    const { text, intent } = POLICY_TAGS[row.policy];
-    return (
-      <td colSpan={windows.length} className="monitor-rule__policy">
-        <Tag minimal intent={intent}>
-          {text}
-        </Tag>
-      </td>
-    );
-  }
-  return windows.map((windowMs) => {
-    const limit = row.limits.find((one) => one.windowMs === windowMs);
-    const used = usedOf(rule, row, windowMs);
-    return (
-      <td
-        key={windowMs}
-        className="monitor-table__count monitor-nowrap"
-        title={used > 0 ? `${formatInteger(used)} used now` : undefined}
-      >
-        {limit === undefined ? (
-          <span className="monitor-faint">·</span>
-        ) : (
-          <>
-            {used > 0 && (
-              <span className="monitor-faint">{formatInteger(used)} / </span>
-            )}
-            {formatInteger(limit.requests)}
-          </>
-        )}
-      </td>
-    );
-  });
 }

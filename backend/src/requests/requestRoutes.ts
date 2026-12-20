@@ -55,6 +55,7 @@ export function registerRequestRoutes(
       address?: string;
       ruleId?: number;
       route?: string;
+      part?: string;
       source?: string;
       access?: RequestAccess;
       failed?: 'client' | 'server';
@@ -73,6 +74,7 @@ export function registerRequestRoutes(
             address: { type: 'string', maxLength: 100 },
             ruleId: { type: 'integer' },
             route: { type: 'string', maxLength: 300 },
+            part: { type: 'string', maxLength: 100 },
             source: { type: 'string', maxLength: 100 },
             access: { enum: ['allowed', 'blocked', 'limited'] },
             failed: { enum: ['client', 'server'] },
@@ -96,6 +98,7 @@ export function registerRequestRoutes(
       to?: number;
       bucket?: RequestBucket;
       route?: string;
+      part?: string;
       ruleId?: number;
       address?: string;
     };
@@ -113,6 +116,7 @@ export function registerRequestRoutes(
             ...PERIOD,
             bucket: { enum: ['hour', 'day'] },
             route: { type: 'string', maxLength: 300 },
+            part: { type: 'string', maxLength: 100 },
             ruleId: { type: 'integer' },
             address: { type: 'string', maxLength: 100 },
           },
@@ -120,7 +124,7 @@ export function registerRequestRoutes(
       }),
     },
     async (request): Promise<RequestStatsResponse> => {
-      const { ruleId, address, route, ...period } = request.query;
+      const { ruleId, address, route, part, ...period } = request.query;
       const now = Date.now();
       const opened = await store();
       const byDay = statsPeriod({ ...period, bucket: 'day' }, now);
@@ -131,7 +135,7 @@ export function registerRequestRoutes(
         const wanted = canonical(address);
         return opened.requests.addressStats(byDay, (one) => one === wanted);
       }
-      return opened.requests.stats(statsPeriod(period, now), route);
+      return opened.requests.stats(statsPeriod(period, now), route, part);
     },
   );
 
