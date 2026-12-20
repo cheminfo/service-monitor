@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.6.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-backend-v0.5.0...service-monitor-backend-v0.6.0) (2026-12-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* name the part of a route in a field of its own
+
+### Features
+
+* list the access rules in the order they are tried ([33f3e61](https://github.com/cheminfo/service-monitor/commit/33f3e61cf2808f9cf540923eb48e2e4a3e608acf))
+* name the part of a route in a field of its own ([33f3e61](https://github.com/cheminfo/service-monitor/commit/33f3e61cf2808f9cf540923eb48e2e4a3e608acf))
+* show the tokens of a rule, and create one from it only ([33f3e61](https://github.com/cheminfo/service-monitor/commit/33f3e61cf2808f9cf540923eb48e2e4a3e608acf))
+
 ## [0.5.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-backend-v0.4.0...service-monitor-backend-v0.5.0) (2026-12-19)
 
 
