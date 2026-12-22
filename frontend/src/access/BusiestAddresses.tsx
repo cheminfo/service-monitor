@@ -1,6 +1,7 @@
 import { Button, HTMLTable } from '@blueprintjs/core';
 import { formatInteger, formatRelativeTime } from 'react-cheminfo/core';
 
+import { StickyHead } from '../StickyHead.tsx';
 import type { AccessRule, RequestAddress } from '../types.ts';
 
 import { RuleName } from './RuleName.tsx';
@@ -33,7 +34,7 @@ export function BusiestAddresses(props: BusiestAddressesProps) {
   return (
     <div className="monitor-scroll">
       <HTMLTable compact striped className="monitor-table">
-        <thead>
+        <StickyHead>
           <tr>
             <th>Address</th>
             <th>Rule</th>
@@ -44,7 +45,7 @@ export function BusiestAddresses(props: BusiestAddressesProps) {
             <th>Last</th>
             {onAddRule !== undefined && <th />}
           </tr>
-        </thead>
+        </StickyHead>
         <tbody>
           {addresses.map((address) => (
             <tr key={address.address} data-testid="monitor-address">

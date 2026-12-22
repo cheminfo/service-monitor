@@ -1,6 +1,7 @@
 import { Button, Callout, HTMLTable, InputGroup, Tag } from '@blueprintjs/core';
 import { useState } from 'react';
 
+import { StickyHead } from '../StickyHead.tsx';
 import type { MonitorClient } from '../apiClient.ts';
 import { capitalize } from '../jobs/jobWords.ts';
 import { messageOf } from '../requests/useLoaded.ts';
@@ -98,7 +99,7 @@ function Decisions(props: {
   return (
     <div className="monitor-scroll">
       <HTMLTable compact striped className="monitor-table">
-        <thead>
+        <StickyHead>
           <tr>
             <th>Route</th>
             {partName !== null && <th>{capitalize(partName)}</th>}
@@ -106,7 +107,7 @@ function Decisions(props: {
             <th>Used now</th>
             <th>Why</th>
           </tr>
-        </thead>
+        </StickyHead>
         <tbody>
           {routes.toSorted(byTrial).map((decision) => {
             const { route, part, usage, reason } = decision;

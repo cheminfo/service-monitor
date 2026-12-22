@@ -118,10 +118,57 @@
   overflow-x: auto;
 }
 
+/* Separate borders, so the line under a head that moves (StickyHead) moves
+   with it: a collapsed border belongs to the table and stays behind. */
 .monitor-table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: 0.875rem;
+}
+
+/* A head follows the page as it scrolls, in the same frame, by a scroll-driven
+   animation: from when the top of its table passes under the page's own
+   header, for `--monitor-head-room`, which useStickyHead measures. It is
+   painted above the rows, including the cells that stick to the right. A
+   browser without scroll-driven animations lets the head scroll away. */
+.monitor-sticky-head {
+  position: relative;
+  z-index: 2;
+}
+
+@supports (animation-timeline: view()) {
+  .monitor-scroll {
+    view-timeline: --monitor-table block;
+    view-timeline-inset: var(--header-height, 0px) 0px;
+  }
+
+  .monitor-sticky-head {
+    animation: monitor-head-follows linear both;
+    animation-range: exit-crossing 0% exit-crossing
+      var(--monitor-head-room, 0px);
+    animation-timeline: --monitor-table;
+  }
+}
+
+@keyframes monitor-head-follows {
+  from {
+    transform: translateY(0);
+  }
+
+  to {
+    transform: translateY(var(--monitor-head-room, 0px));
+  }
+}
+
+.monitor-sticky-head th {
+  background: var(--surface);
+}
+
+/* A row reached with the arrow keys stops under both heads. */
+.monitor-sticky-head ~ tbody,
+.monitor-sticky-head ~ tbody > tr {
+  scroll-margin-top: calc(var(--header-height, 0px) + 2.5rem);
 }
 
 .monitor-table th {
@@ -702,14 +749,19 @@
   margin-left: 0.4rem;
 }
 
-/* The rules: a body for each one, a line between two. */
 /* `15 min` stays on one line. */
 .monitor-rules th {
   white-space: nowrap;
 }
 
+/* The rules: a body for each one, a line between two. */
 .monitor-rules tbody tr:first-child > td {
   border-top: 1px solid var(--border);
+}
+
+/* Under the head, its own line is the line. */
+.monitor-rules thead + tbody tr:first-child > td {
+  border-top: 0;
 }
 
 .monitor-table .monitor-rule__who {

@@ -2,6 +2,7 @@ import { Button, HTMLTable } from '@blueprintjs/core';
 import { formatInteger, formatRelativeTime } from 'react-cheminfo/core';
 import { useDocumentListNavigation } from 'react-cheminfo/ui';
 
+import { StickyHead } from '../StickyHead.tsx';
 import type { AccessRule, RefusedAddress } from '../types.ts';
 
 import { RuleName } from './RuleName.tsx';
@@ -43,7 +44,7 @@ export function RefusedTable(props: RefusedTableProps) {
   return (
     <div className="monitor-scroll" ref={containerRef}>
       <HTMLTable compact striped interactive className="monitor-table">
-        <thead>
+        <StickyHead>
           <tr>
             <th>Address</th>
             <th>Rule</th>
@@ -55,7 +56,7 @@ export function RefusedTable(props: RefusedTableProps) {
             <th>Last</th>
             {onAddRule !== undefined && <th />}
           </tr>
-        </thead>
+        </StickyHead>
         <tbody>
           {addresses.map((refused) => {
             const { address, ruleId, busiestHour, served } = refused;

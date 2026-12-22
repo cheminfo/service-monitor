@@ -1,6 +1,7 @@
 import { HTMLTable } from '@blueprintjs/core';
 import { useDocumentListNavigation } from 'react-cheminfo/ui';
 
+import { StickyHead } from '../StickyHead.tsx';
 import { capitalize, spellInterval } from '../jobs/jobWords.ts';
 import type { AccessHost, AccessRuleView, GuardedRoute } from '../types.ts';
 
@@ -68,7 +69,8 @@ export interface RulesTableProps {
  * Every rule, Everyone first and the others by name, a row for each route and
  * each part it names, a column for each window: the most requests served in
  * it. A click on a rule's name charts its requests; ArrowUp and ArrowDown move
- * to the next one. The tokens stand under their rule's name.
+ * to the next one. The tokens stand under their rule's name. The head stays in
+ * sight while the page scrolls.
  * @param props - See {@link RulesTableProps}.
  * @returns The table.
  */
@@ -88,7 +90,7 @@ export function RulesTable(props: RulesTableProps) {
   return (
     <div className="monitor-scroll" ref={containerRef}>
       <HTMLTable compact className="monitor-table monitor-rules">
-        <thead>
+        <StickyHead>
           <tr>
             <th>Who</th>
             <th>Route</th>
@@ -104,7 +106,7 @@ export function RulesTable(props: RulesTableProps) {
             <th>Last</th>
             {onEdit !== undefined && <th className="monitor-rule__do" />}
           </tr>
-        </thead>
+        </StickyHead>
         {shown.map((rule) => (
           <RuleRows
             key={rule.id}
