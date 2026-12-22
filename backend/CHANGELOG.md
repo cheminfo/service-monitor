@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.8.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-backend-v0.7.0...service-monitor-backend-v0.8.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* give each token to a rule, add the lines of a rule on request, and merge the migrations
+
+### Features
+
+* give each token to a rule, add the lines of a rule on request, and merge the migrations ([c169e23](https://github.com/cheminfo/service-monitor/commit/c169e234c890fcc99d3fd9f74091f47f758bbd72))
+
 ## [0.7.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-backend-v0.6.0...service-monitor-backend-v0.7.0) (2026-12-22)
 
 
