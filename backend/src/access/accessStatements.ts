@@ -24,11 +24,6 @@ export interface RuleRow extends Omit<
    */
   routes: string;
   disabled: 0 | 1;
-  /**
-   * The line a token opens; null for the other rules.
-   */
-  route: string | null;
-  part: string | null;
   hash: string | null;
   isTokenKept: 0 | 1;
 }
@@ -52,7 +47,6 @@ interface RouteRow {
    * `''` for the route itself.
    */
   part: string;
-  needsToken: 0 | 1;
 }
 
 /**
@@ -67,8 +61,8 @@ type SettingsRow = AccessSettings & { partName: string };
 export const DEFAULT_REFUSAL_MESSAGE =
   'To use this service more, ask its operator.';
 
-const RULE_COLUMNS = `id, kind, label, parentId, route, part, addresses, routes,
-  limitScope, hash, hint, token IS NOT NULL AS isTokenKept, note, disabled,
+const RULE_COLUMNS = `id, kind, label, parentId, addresses, routes, limitScope,
+  hash, hint, token IS NOT NULL AS isTokenKept, note, disabled,
   expiresAt, createdAt, updatedAt, changedBy`;
 
 /**
@@ -94,11 +88,11 @@ export function prepareAccessStatements(database: DatabaseSync) {
        RETURNING ${RULE_COLUMNS}`,
     ),
     insertToken: prepare<RuleRow>(
-      `INSERT INTO access_rules (kind, label, parentId, route, part, addresses,
-         routes, limitScope, note, expiresAt, updatedAt, changedBy, hash, hint,
-         token, createdAt)
-       VALUES ('token', ?1, ?2, ?3, ?4, '[]', '[]', 'address', '', ?5, ?6, ?7,
-         ?8, ?9, ?10, ?6)
+      `INSERT INTO access_rules (kind, label, parentId, addresses, routes,
+         limitScope, note, expiresAt, updatedAt, changedBy, hash, hint, token,
+         createdAt)
+       VALUES ('token', ?1, ?2, '[]', '[]', 'address', '', ?3, ?4, ?5, ?6, ?7,
+         ?8, ?4)
        RETURNING ${RULE_COLUMNS}`,
     ),
     tokenById: prepare<{ token: string | null }>(
@@ -119,12 +113,10 @@ export function prepareAccessStatements(database: DatabaseSync) {
       "DELETE FROM access_rules WHERE id = ? AND kind != 'everyone'",
     ),
     routes: prepare<RouteRow>(
-      'SELECT route, part, needsToken FROM access_routes ORDER BY route, part',
+      'SELECT route, part FROM access_routes ORDER BY route, part',
     ),
     declareRoute: prepare<never>(
-      `INSERT INTO access_routes (route, part, needsToken) VALUES (?, ?, ?)
-       ON CONFLICT DO UPDATE SET needsToken = excluded.needsToken
-       WHERE needsToken != excluded.needsToken`,
+      'INSERT INTO access_routes (route, part) VALUES (?, ?) ON CONFLICT DO NOTHING',
     ),
     dropRoute: prepare<never>('DELETE FROM access_routes WHERE route = ?'),
     dropLines: prepare<never>(
@@ -215,8 +207,8 @@ export function ruleOf(row: RuleRow): AccessRule {
  * @returns the route, or the part
  */
 export function guardedRouteOf(row: RouteRow): GuardedRoute {
-  const { route, part, needsToken } = row;
-  return { route, part: part || null, needsToken: needsToken === 1 };
+  const { route, part } = row;
+  return { route, part: part || null };
 }
 
 /**

@@ -6,7 +6,7 @@ import type { AccessStatements } from './accessStatements.ts';
 import { ruleOf } from './accessStatements.ts';
 import { parseRange } from './addressRange.ts';
 import type { TokenSecret } from './tokenRules.ts';
-import { lineProblem, readRules, tokenRuleOf } from './tokenRules.ts';
+import { readRules, tokenRuleOf } from './tokenRules.ts';
 
 /**
  * The rules, as they are written in the monitor store.
@@ -86,34 +86,28 @@ export class RuleRecords {
   }
 
   /**
-   * Add a token for a line of a rule.
+   * Add a token to a rule. Whoever sends it is judged by the rule, from its
+   * addresses, and served on the lines that need a token.
    * @param parentId - the rule's id
    * @param checked - the token, from `checkToken`
-   * @param needsToken - whether a part of a route needs a token
    * @param context - who writes it, when, and its secret from `createToken`
    * @param context.changedBy - who writes it
    * @param context.now - the current instant, in unix milliseconds
    * @param context.secret - the token, its hash and its last characters
-   * @returns it; a sentence when the line cannot have one; undefined when no rule for addresses or everyone has this id
+   * @returns it; undefined when no rule for addresses or everyone has this id
    */
   addToken(
     parentId: number,
     checked: CheckedToken,
-    needsToken: (route: string, part: string) => boolean,
     context: { changedBy: string | null; now: number; secret: TokenSecret },
-  ): AccessRule | string | undefined {
-    const { label, route, part, expiresAt } = checked;
+  ): AccessRule | undefined {
     const parent = this.list().find((rule) => rule.id === parentId);
     if (parent === undefined || parent.kind === 'token') return undefined;
-    const problem = lineProblem(parent, route, part, needsToken);
-    if (problem !== undefined) return problem;
     const { changedBy, now, secret } = context;
     const row = this.#statements.insertToken.getRequired(
-      label,
+      checked.label,
       parentId,
-      route,
-      part,
-      expiresAt,
+      checked.expiresAt,
       now,
       changedBy,
       secret.hash,

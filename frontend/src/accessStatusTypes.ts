@@ -21,7 +21,7 @@ export interface AccessStatusResponse {
    */
   hasOwnRule: boolean;
   /**
-   * What the token sent opens; null when none was sent.
+   * The token sent; null when none was.
    */
   token: AccessStatusToken | null;
   /**
@@ -53,14 +53,6 @@ export interface AccessStatusToken {
    */
   problem: string | null;
   /**
-   * The route it opens; null for a token not known.
-   */
-  route: string | null;
-  /**
-   * The part of the route it opens; null for a token not known.
-   */
-  part: string | null;
-  /**
    * When it ends, in unix milliseconds; null when it never does.
    */
   expiresAt: number | null;
@@ -77,7 +69,8 @@ export interface AccessStatusRoute {
   part: string | null;
   verdict: AccessPolicy;
   /**
-   * Whether a token is needed: the verdict is then `block` without one.
+   * Whether only the holder of a token is served: the verdict is then `block`
+   * without one.
    */
   needsToken: boolean;
   /**

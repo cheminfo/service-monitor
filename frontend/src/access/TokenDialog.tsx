@@ -16,7 +16,7 @@ import { ExpiryRadios } from './RuleFields.tsx';
 import { expiresAtOf } from './expiries.ts';
 
 /**
- * The line a token is created for, and what creates it.
+ * The rule a token is created for, and what creates it.
  */
 export interface TokenDialogProps {
   /**
@@ -24,13 +24,10 @@ export interface TokenDialogProps {
    */
   ruleLabel: string;
   /**
-   * The route and the part the token opens.
+   * Whether the rule is everyone's, whose token is valid from any address.
+   * @default false
    */
-  line: { route: string; part: string };
-  /**
-   * What the line is called: `carbon nn`.
-   */
-  name: string;
+  isEveryone?: boolean;
   /**
    * Create the token: rejects with the server's sentence when it refuses.
    */
@@ -39,13 +36,13 @@ export interface TokenDialogProps {
 }
 
 /**
- * A dialog to create a token for a line of a rule: a name and how long it is
- * valid. Once created, the token is shown in it.
+ * A dialog to create a token for a rule: a name and how long it is valid.
+ * Once created, the token is shown in it.
  * @param props - See {@link TokenDialogProps}.
  * @returns The dialog, open.
  */
 export function TokenDialog(props: TokenDialogProps) {
-  const { ruleLabel, line, name, onCreate, onClose } = props;
+  const { ruleLabel, isEveryone = false, onCreate, onClose } = props;
   const [label, setLabel] = useState('');
   const [expiry, setExpiry] = useState('never');
   const [error, setError] = useState<string>();
@@ -55,19 +52,16 @@ export function TokenDialog(props: TokenDialogProps) {
     setError(undefined);
     setIsSaving(true);
     const expiresAt = expiresAtOf(expiry, Date.now());
-    onCreate({ ...line, label, expiresAt }).then(
-      setCreated,
-      (error_: unknown) => {
-        setError(messageOf(error_));
-        setIsSaving(false);
-      },
-    );
+    onCreate({ label, expiresAt }).then(setCreated, (error_: unknown) => {
+      setError(messageOf(error_));
+      setIsSaving(false);
+    });
   };
   const isShown = created !== undefined;
   return (
     <Dialog
       isOpen
-      title={`A token for ${name}`}
+      title={`A token for ${ruleLabel}`}
       canOutsideClickClose={!isShown}
       canEscapeKeyClose={!isShown}
       onClose={onClose}
@@ -78,8 +72,9 @@ export function TokenDialog(props: TokenDialogProps) {
         ) : (
           <>
             <p className="monitor-note">
-              It opens {name} from the addresses of {ruleLabel}, within the
-              limits of that rule.
+              Its holder is served as {ruleLabel} says, from{' '}
+              {isEveryone ? 'any address' : 'the addresses of that rule'}, on
+              the lines that need a token too. Its requests are counted apart.
             </p>
             <div className="monitor-form">
               <label htmlFor="token-label">Name</label>

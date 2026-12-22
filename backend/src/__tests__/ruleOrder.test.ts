@@ -7,7 +7,6 @@ import { openStore } from './fixtures.ts';
 import { addRule, addToken, on, ruleEveryone } from './guardedServer.ts';
 
 const NOW = 1_790_000_000_000;
-const LINE = { route: '/items', part: 'full' };
 
 test('a rule refuses what it does not allow', async () => {
   const store = await openStore();
@@ -23,8 +22,14 @@ test('a rule refuses what it does not allow', async () => {
   };
 
   expect(store.access.rules.list()[0]?.routes).toStrictEqual([
-    { route: null, part: null, policy: 'block', limits: [] },
-    { route: '/items', part: null, policy: 'allow', limits: [] },
+    { route: null, part: null, policy: 'block', limits: [], needsToken: false },
+    {
+      route: '/items',
+      part: null,
+      policy: 'allow',
+      limits: [],
+      needsToken: null,
+    },
   ]);
   expect(saidOf('203.0.113.9')).toStrictEqual([
     'No rule names this address: everyone is served without limit.',
@@ -46,8 +51,7 @@ test('the rules are listed in the order they are tried', async () => {
   addRule(store, 'B machine', ['b.example.org'], 'allow');
   addRule(store, 'C library', ['192.0.2.128/25', '2001:db8::/32'], 'allow');
   addRule(store, 'D address', ['192.0.2.200'], 'block');
-  declareLine(store);
-  await addToken(store, 'Z token', campus, LINE);
+  await addToken(store, 'Z token', campus);
 
   // A host name not looked up yet names no address.
   expect(labelsOf(store)).toStrictEqual([
@@ -75,8 +79,8 @@ test('a disabled rule is tried after the others, and names no address', async ()
   const store = await openStore();
   const campus = addRule(store, 'Campus', ['192.0.2.0/24'], 'allow');
   const machine = addRule(store, 'Machine', ['192.0.2.9'], 'block');
-  declareLine(store);
-  await addToken(store, 'Alice', campus, LINE);
+  store.access.declareRoutes([{ route: '/items', part: null }]);
+  await addToken(store, 'Alice', campus);
   const now = Date.now();
 
   expect(checkAddress(store, '192.0.2.9', now).routes[0]?.rule?.label).toBe(
@@ -98,13 +102,6 @@ test('a disabled rule is tried after the others, and names no address', async ()
     'Campus',
   );
 });
-
-function declareLine(store: MonitorStore): void {
-  store.access.declareRoutes([
-    { route: LINE.route, part: null, needsToken: false },
-    { ...LINE, needsToken: true },
-  ]);
-}
 
 function labelsOf(store: MonitorStore): string[] {
   const now = Date.now();

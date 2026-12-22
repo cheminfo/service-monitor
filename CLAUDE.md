@@ -40,13 +40,13 @@ same way.
 - Levels are pino's numbers (fifo-logger's too). The topic is the logger's
   `name`; a line with a `reqId` is `http`, whatever its name.
 - The store's migrations live in `backend/src/store/migrations` as
-  `NNN.do.sql` / `NNN.undo.sql`, recorded in `service_monitor_version`, never
+  `NNN.do.sql` / `NNN.undo.sql`, recorded in `service_monitor_schema`, never
   in the default `schemaversion`: the host migrates its own tables in the same
-  file. 002 adds the jobs, 003 the requests and the address rules, 004 the
-  rules for everyone, for addresses and for tokens, with the usage of their
-  limits: never edit one
-  once released. The compiled `lib/store/migrate.js` reads them from `src`, which is
-  published.
+  file. 001 makes every table as it is; the earlier chain was merged into it,
+  and a file that still holds its `service_monitor_version` is refused with an
+  error that says to delete it. A change after a release is a new migration,
+  002 on: never edit one once released. The compiled `lib/store/migrate.js`
+  reads them from `src`, which is published.
 
 ## Traps already met
 

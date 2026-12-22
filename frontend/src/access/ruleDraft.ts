@@ -2,7 +2,6 @@ import type {
   AccessPolicy,
   AccessRule,
   AccessRuleInput,
-  GuardedRoute,
   RateLimitScope,
   RouteRule,
   RouteRuleInput,
@@ -31,13 +30,10 @@ export interface RouteDraft {
    */
   part: string | null;
   /**
-   * Whether the part needs a token.
+   * Whether it serves only the holders of a token; null for a row that
+   * follows the one above it. The first row always says.
    */
-  needsToken: boolean;
-  /**
-   * Whether what it allows is for token holders only.
-   */
-  tokenOnly: boolean;
+  needsToken: boolean | null;
   policy: RowPolicy;
   limits: LimitDraft;
 }
@@ -80,16 +76,12 @@ export interface NewRule {
 export type EditedRule = AccessRule | NewRule;
 
 /**
- * The fields a rule starts from: a row for every route, then one for each
- * route and each of its parts.
+ * The fields a rule starts from: a row for every route, then one for each line
+ * the rule has. A line for another route or part is added on request.
  * @param edited - the rule changed, or what a new one starts from
- * @param guarded - the routes the rules guard, and their parts
  * @returns the fields
  */
-export function draftOfRule(
-  edited: EditedRule,
-  guarded: readonly GuardedRoute[],
-): RuleDraft {
+export function draftOfRule(edited: EditedRule): RuleDraft {
   const existing = 'id' in edited ? edited : undefined;
   const { addresses } = edited;
   const kind = edited.kind === 'everyone' ? 'everyone' : 'addresses';
@@ -97,29 +89,18 @@ export function draftOfRule(
     route: null,
     part: null,
     needsToken: false,
-    tokenOnly: false,
     policy: 'block',
     limits: {},
   };
   const rows = new Map([[rowName(every), every]]);
-  for (const one of guarded) {
-    rows.set(rowName(one), {
-      ...one,
-      tokenOnly: one.needsToken,
-      policy: 'none',
-      limits: {},
-    });
-  }
   for (const said of edited.routes ?? []) {
-    const { route, part, policy, limits, tokenOnly = false } = said;
-    const name = rowName({ route, part });
-    const needsToken = rows.get(name)?.needsToken ?? false;
-    rows.set(name, {
+    const { route, part, policy, limits, needsToken } = said;
+    const isEvery = route === null;
+    rows.set(rowName({ route, part }), {
       route,
       part,
-      needsToken,
-      tokenOnly: needsToken && (tokenOnly || policy === 'block'),
-      policy,
+      needsToken: isEvery ? (needsToken ?? false) : needsToken,
+      policy: policy ?? (isEvery ? 'block' : 'none'),
       limits: draftOfLimits(limits),
     });
   }
@@ -150,8 +131,8 @@ export function ruleOfDraft(
   const { kind, label, addresses, limitScope, note, expiry } = draft;
   const routes: RouteRuleInput[] = [];
   for (const row of draft.routes) {
-    const { route, part, policy, limits: typed, tokenOnly } = row;
-    if (policy === 'none') continue;
+    const { route, part, policy, limits: typed, needsToken } = row;
+    if (policy === 'none' && needsToken === null) continue;
     const limits = policy === 'limit' ? limitsOfDraft(typed) : [];
     if (typeof limits === 'string') return limits;
     if (policy === 'limit' && limits.length === 0) {
@@ -160,9 +141,9 @@ export function ruleOfDraft(
     routes.push({
       route,
       part,
-      policy,
+      policy: policy === 'none' ? null : policy,
       limits,
-      ...(tokenOnly && policy !== 'block' ? { tokenOnly } : {}),
+      needsToken,
     });
   }
   const expiresAt =

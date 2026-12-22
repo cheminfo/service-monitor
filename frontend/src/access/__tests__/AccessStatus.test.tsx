@@ -53,8 +53,6 @@ const WITH_TOKEN: AccessStatusResponse = {
   token: {
     isAccepted: true,
     problem: null,
-    route: CARBON,
-    part: 'nn',
     expiresAt: null,
   },
   routes: [
@@ -123,7 +121,7 @@ test('the page says what the address may send, what it sent, and what a token ad
     `${CARBON}nnUnlimited  by your token—`,
   );
   expect(host.querySelector('.bp6-callout')?.textContent).toBe(
-    `It opens ${CARBON} with algorithm nn from this address. It never ends. The table above shows what it allows.`,
+    'It is accepted from this address. It never ends. The table above shows what it allows.',
   );
 
   click(byText(host, 'button', 'Without it'));

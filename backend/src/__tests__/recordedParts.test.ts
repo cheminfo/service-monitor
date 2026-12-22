@@ -6,8 +6,8 @@ import { statsPeriod } from '../requests/requestStatistics.ts';
 import type { RouteRuleInput } from '../types.ts';
 
 import { openStore } from './fixtures.ts';
-import { addRule, addToken, bearer, on } from './guardedServer.ts';
-import { CLOSED, ITEMS, serveParts } from './partsServer.ts';
+import { addRule, addToken, bearer, on, withToken } from './guardedServer.ts';
+import { ITEMS, serveParts } from './partsServer.ts';
 
 const MINUTE = 60_000;
 
@@ -18,12 +18,11 @@ test('the operator sees the parts beside the routes, and each request with its p
     store,
     'Customer',
     ['203.0.113.0/24'],
-    [on(null, limits), on(ITEMS, limits, 'full')],
+    [on(null, limits), withToken(on(ITEMS, limits, 'full'))],
     { limitScope: 'rule' },
   );
-  const { ask, fastify } = await serveParts(store, CLOSED);
-  const line = { route: ITEMS, part: 'full' };
-  const { token } = await addToken(store, 'Alice', customer, line);
+  const { ask, fastify } = await serveParts(store);
+  const { token } = await addToken(store, 'Alice', customer);
   await ask('GET', undefined, bearer(token));
   await ask('POST', 'full', bearer(token));
   const wrong = await ask('GET', 'other');
@@ -31,9 +30,9 @@ test('the operator sees the parts beside the routes, and each request with its p
 
   expect(store.access.settings().partName).toBe('mode');
   expect(store.access.routes()).toStrictEqual([
-    { route: ITEMS, part: null, needsToken: false },
-    { route: ITEMS, part: 'full', needsToken: true },
-    { route: ITEMS, part: 'quick', needsToken: false },
+    { route: ITEMS, part: null },
+    { route: ITEMS, part: 'full' },
+    { route: ITEMS, part: 'quick' },
   ]);
   expect(wrong.statusCode).toBe(400);
 
@@ -47,10 +46,13 @@ test('the operator sees the parts beside the routes, and each request with its p
     ]);
   }
 
-  // The token is counted apart from its rule.
+  // The token is counted apart from its rule, on the rule's lines.
   expect(used).toStrictEqual({
-    Alice: [[ITEMS, 'full', 1]],
-    Customer: [[ITEMS, null, 1]],
+    Alice: [
+      [ITEMS, null, 1],
+      [ITEMS, 'full', 1],
+    ],
+    Customer: [],
     Everyone: [],
   });
 

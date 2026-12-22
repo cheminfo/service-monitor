@@ -23,14 +23,6 @@ export const PARTS = [
 ];
 
 /**
- * The same, `full` needing a token.
- */
-export const CLOSED = [
-  { route: ITEMS, part: 'quick' },
-  { route: ITEMS, part: 'full', needsToken: true },
-];
-
-/**
  * A server whose `/items` has a part for each `mode`.
  * @param store - the store
  * @param parts - the parts

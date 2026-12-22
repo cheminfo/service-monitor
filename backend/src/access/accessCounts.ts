@@ -12,7 +12,7 @@ import type {
 
 import { callerOf } from './callerOf.ts';
 import { routeKey } from './guardedParts.ts';
-import { routeRuleOf } from './ruleSet.ts';
+import { lineOf } from './ruleSet.ts';
 
 /**
  * Every rule with the requests it decided in a period, and what is used now
@@ -46,10 +46,11 @@ export function viewRules(
   const views: AccessRuleView[] = [];
   const ruleSet = store.access.readAgain(now);
   for (const rule of ruleSet.ordered) {
+    const lines = rule.kind === 'token' ? ruleSet.parentOf(rule) : rule;
     views.push({
       ...rule,
       counts: counts.get(rule.id) ?? noCounts(),
-      usage: usageOf(store, rule, routes, now),
+      usage: lines ? usageOf(store, rule, lines, routes, now) : [],
     });
   }
   return views;
@@ -58,7 +59,7 @@ export function viewRules(
 /**
  * What the rules say of an address on each route guarded, and what it used
  * there of its limits. A part is there only when the rules treat it otherwise
- * than its route.
+ * than its route: another rule, verdict or reason, or a token needed.
  * @param store - the store
  * @param address - the address
  * @param now - the current instant, in unix milliseconds
@@ -80,7 +81,7 @@ export function checkAddress(
       { address, route, part: part ?? undefined, tokenHash },
       now,
     );
-    const { rule, limits, namedPart, verdict, refusal } = decision;
+    const { rule, limits, namedPart, verdict, refusal, needsToken } = decision;
     read = decision.address;
     if (part === null) {
       whole = decision;
@@ -88,7 +89,8 @@ export function checkAddress(
       namedPart === null &&
       whole?.rule?.id === rule?.id &&
       whole?.verdict === verdict &&
-      whole?.refusal === refusal
+      whole?.refusal === refusal &&
+      whole?.needsToken === needsToken
     ) {
       continue;
     }
@@ -109,6 +111,7 @@ export function checkAddress(
  * What is used now of the limits of a rule whose requests count together.
  * @param store - the store
  * @param rule - the rule
+ * @param lines - the rule whose lines say the limits: a token's own rule
  * @param routes - the routes guarded, and their parts
  * @param now - the current instant, in unix milliseconds
  * @returns the limits something is used of, route by route
@@ -116,6 +119,7 @@ export function checkAddress(
 function usageOf(
   store: MonitorStore,
   rule: AccessRule,
+  lines: AccessRule,
   routes: readonly GuardedRoute[],
   now: number,
 ): RouteUsage[] {
@@ -123,7 +127,7 @@ function usageOf(
   if (rule.limitScope !== 'rule') return usage;
   const read = new Set<string>();
   for (const { route, part: asked } of routes) {
-    const { limits = [], part = null } = routeRuleOf(rule, route, asked) ?? {};
+    const { limits = [], part = null } = lineOf(lines, route, asked) ?? {};
     const key = routeKey(route, part);
     if (read.has(key)) continue;
     read.add(key);

@@ -1,3 +1,15 @@
+DROP TABLE access_rules;
+DROP TABLE access_routes;
+DROP TABLE access_usage;
+DROP TABLE access_hosts;
+DROP TABLE access_settings;
+DROP TABLE request_refusals;
+DROP TABLE request_rule_days;
+DROP TABLE request_address_days;
+DROP TABLE request_hours;
+DROP TABLE requests;
+DROP TABLE job_runs;
+DROP TABLE jobs;
 DROP TABLE processes;
 DROP TABLE log_roles;
 DROP TABLE log_topics;

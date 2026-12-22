@@ -15,6 +15,7 @@ import {
   on,
   ruleEveryone,
   serve,
+  withToken,
 } from './guardedServer.ts';
 
 const MINUTE = 60_000;
@@ -22,13 +23,14 @@ const HOUR = 60 * MINUTE;
 const ITEMS = '/api/items/:id';
 const LAB = ['203.0.113.0/24'];
 
-test('a token opens its line from the addresses of its rule, within its limits', async () => {
+test('a token is judged by its rule, from its addresses, within its limits', async () => {
   const store = await openStore();
   ruleEveryone(store, [on(null, 'allow')]);
   const limits = [{ requests: 2, windowMs: HOUR }];
   const lab = addRule(store, 'Lab', LAB, [
     on(null, 'allow'),
     on(ITEMS, limits),
+    withToken({ route: ITEMS, part: 'full' }),
   ]);
   const fastify = await serve(store, { parts: FULL });
   const { token, rule } = await addToken(store, 'Alice', lab);
@@ -48,7 +50,7 @@ test('a token opens its line from the addresses of its rule, within its limits',
     limitScope: 'address',
     expiresAt: null,
     disabled: false,
-    routes: [{ route: ITEMS, part: 'full', policy: 'limit', limits }],
+    routes: [],
   });
   await expect(status('203.0.113.5', {})).resolves.toBe(401);
   await expect(status('203.0.113.5')).resolves.toBe(200);
@@ -59,7 +61,10 @@ test('a token opens its line from the addresses of its rule, within its limits',
   const past = await fastify.inject(from('203.0.113.5', bearer(token)));
 
   expect(past.statusCode).toBe(429);
-  expect(past.json()).toMatchObject({ refusal: 'limit' });
+  expect(past.json()).toMatchObject({
+    refusal: 'limit',
+    message: expect.stringMatching(/^This token sent more than 2 requests/),
+  });
 
   // From elsewhere it is refused, on every route.
   await expect(status('198.51.100.7')).resolves.toBe(401);
@@ -106,7 +111,7 @@ test('a token is refused when it, or its rule, has ended or is disabled', async 
       statusCode: 401,
       error: 'Unauthorized',
       message:
-        'This token does not open /api/items/:id with mode full from 203.0.113.5: it is unknown, has ended, is disabled, or is not taken from this address. To use this service more, ask its operator.',
+        'This token does not open /api/items/:id from 203.0.113.5: it is unknown, has ended, is disabled, or is not taken from this address. To use this service more, ask its operator.',
       refusal: 'tokenRefused',
     });
 

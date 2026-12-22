@@ -45,11 +45,34 @@ test("the host's own tables and migrations live in the same file", async () => {
     .prepare('SELECT max(version) AS version FROM schemaversion')
     .get()?.version;
   const storeVersion = host
-    .prepare('SELECT max(version) AS version FROM service_monitor_version')
+    .prepare('SELECT max(version) AS version FROM service_monitor_schema')
     .get()?.version;
 
-  expect(SCHEMA_TABLE).toBe('service_monitor_version');
-  expect([hostVersion, storeVersion]).toStrictEqual([2, 9]);
+  expect(SCHEMA_TABLE).toBe('service_monitor_schema');
+  expect([hostVersion, storeVersion]).toStrictEqual([2, 1]);
 
   host.close();
+});
+
+test('a file of the earlier migrations is refused, and kept as it was', async () => {
+  const path = temporaryFile();
+  const earlier = new DatabaseSync(path);
+  earlier.exec(`
+    CREATE TABLE service_monitor_version (version INTEGER PRIMARY KEY);
+    INSERT INTO service_monitor_version VALUES (10);
+    CREATE TABLE logs (id INTEGER PRIMARY KEY);
+  `);
+
+  await expect(MonitorStore.open(path)).rejects.toThrow(
+    `${path} holds the tables of an earlier service-monitor-backend, which are no longer migrated. Delete the file, or drop its tables, and they are made again.`,
+  );
+
+  expect(
+    earlier
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+      .all()
+      .map((row) => row.name),
+  ).toStrictEqual(['service_monitor_version', 'logs']);
+
+  earlier.close();
 });

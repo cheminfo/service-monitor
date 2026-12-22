@@ -91,8 +91,7 @@ export function checkRule(input: AccessRuleInput): CheckedRule | string {
 export function checkToken(input: AccessTokenInput): CheckedToken | string {
   const label = input.label.trim();
   if (label === '') return 'A token needs a name saying whose it is.';
-  const { route, part, expiresAt = null } = input;
-  return { label, route, part, expiresAt };
+  return { label, expiresAt: input.expiresAt ?? null };
 }
 
 /**
@@ -119,36 +118,46 @@ function checkAddresses(addresses: readonly string[]): string[] | string {
 
 /**
  * Read what a rule allows on each route: each route and each part once, the
- * one for every other route first, and each route before its parts. Without
- * that one, every other route is refused.
+ * one for every other route first, and each route before its parts.
+ *
+ * - Without a line for every other route, they are refused.
+ * - That line always has a policy, `block` when none is written, and needs a
+ *   token only when it says so.
+ * - Another line leaves null what it takes from the line above, and is
+ *   dropped when it takes everything.
  * @param routes - what the operator wrote
  * @returns them, or the sentence that says what is wrong with them
  */
 function checkRoutes(routes: readonly RouteRuleInput[]): RouteRule[] | string {
   const checked = new Map<string, RouteRule>();
-  for (const { route, part: asked, policy, limits = [], ...rest } of routes) {
+  const written = new Set<string>();
+  for (const line of routes) {
+    const { route, part: asked, limits = [] } = line;
     const part = asked || null;
     if (route === null && part !== null) {
       return `"${part}" is a part of a route: say of which one.`;
     }
     const key = routeKey(route, part);
     const name = key || 'every route';
-    if (checked.has(key)) return `${name} is there twice.`;
-    const settled = checkLimits(policy, limits, name);
+    if (written.has(key)) return `${name} is there twice.`;
+    written.add(key);
+    const isEvery = route === null;
+    const policy = line.policy ?? (isEvery ? 'block' : null);
+    const needsToken = line.needsToken ?? (isEvery ? false : null);
+    if (policy === null && needsToken === null) continue;
+    const settled = policy === null ? [] : checkLimits(policy, limits, name);
     if (typeof settled === 'string') return settled;
-    const tokenOnly = rest.tokenOnly && part !== null && policy !== 'block';
-    checked.set(key, {
-      route,
-      part,
-      policy,
-      limits: settled,
-      ...(tokenOnly ? { tokenOnly } : {}),
-    });
+    checked.set(key, { route, part, policy, limits: settled, needsToken });
   }
   const others = { route: null, part: null };
   const key = routeKey(others.route, others.part);
   if (!checked.has(key)) {
-    checked.set(key, { ...others, policy: 'block', limits: [] });
+    checked.set(key, {
+      ...others,
+      policy: 'block',
+      limits: [],
+      needsToken: false,
+    });
   }
   return [...checked.values()].toSorted(
     (a, b) =>

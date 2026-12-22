@@ -703,6 +703,21 @@
   padding-left: 8px;
 }
 
+/* Whether a line needs a token, centred under its heading. */
+.monitor-limits .monitor-limits__token {
+  padding-right: 0.75rem;
+  text-align: center;
+}
+
+.monitor-limits__token .bp6-checkbox {
+  margin: 0;
+}
+
+/* A token needed, or not, as the line above says. */
+.monitor-limits__inherited .bp6-control-indicator {
+  opacity: 0.45;
+}
+
 /* The strokes from a line to the ones under it. */
 .monitor-tree {
   display: flex;
@@ -860,7 +875,7 @@
   cursor: help;
 }
 
-/* The tokens of a line, opened from under their rule's name. */
+/* The tokens of a rule, opened from under its name. */
 .monitor-tokens__body {
   max-width: min(40rem, 90vw);
   padding: 0.6rem 0.75rem;

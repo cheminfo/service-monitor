@@ -46,7 +46,8 @@ export interface RefusalWords {
  * label and note are the operator's own.
  *
  * - 403 for an address.
- * - 401 for a token, and for an address on a part that needs a token.
+ * - 401 for a token refused, and for a request without one on a line that
+ *   needs one.
  * @param decision - the decision, of the `block` verdict
  * @param words - the words of the answer
  * @returns the answer
@@ -56,7 +57,7 @@ export function blockedReply(
   words: RefusalWords,
 ): RefusalReply {
   const refusal = decision.refusal ?? 'blocked';
-  const isToken = refusal === 'tokenRefused' || decision.needsToken;
+  const isToken = refusal === 'tokenRefused' || refusal === 'tokenNeeded';
   const statusCode = isToken ? 401 : 403;
   return {
     statusCode,
@@ -108,10 +109,10 @@ function sentenceOf(
   decision: AccessDecision,
   words: RefusalWords,
 ): string {
-  const { address, needsToken } = decision;
+  const { address } = decision;
   const route = placeOf(decision, words);
-  if (needsToken && refusal !== 'tokenRefused') {
-    return `${route} needs a token that opens it, sent as "Authorization: Bearer <token>".`;
+  if (refusal === 'tokenNeeded') {
+    return `${route} needs a token, sent as "Authorization: Bearer <token>".`;
   }
   if (refusal === 'unlisted') {
     return `${address} may not use ${route}: only the addresses this service knows and the holders of a token may.`;

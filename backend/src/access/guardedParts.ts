@@ -14,21 +14,12 @@ export interface GuardedPart {
    * What `partOf` answers for it: `full`.
    */
   part: string;
-  /**
-   * Whether it needs a token from the first request.
-   *
-   * - A token made for it opens it, from the addresses of the token's rule
-   *   and within that rule's limits.
-   * - A rule for addresses or for everyone opens it only when it names it.
-   * - Any other request is answered 401, a database written before included.
-   * @default false
-   */
-  needsToken?: boolean;
 }
 
 /**
  * The parts of the routes with rules of their own, such as a costly algorithm
- * chosen by a parameter.
+ * chosen by a parameter. A part has no rights of its own: a rule's line for it
+ * says what it allows, and whether it needs a token.
  */
 export interface GuardedParts {
   /**
@@ -60,16 +51,14 @@ export function routesToGuard(
   guarded: GuardedParts | undefined,
 ): GuardedRoute[] {
   const routes: GuardedRoute[] = [];
-  for (const route of urls) {
-    routes.push({ route, part: null, needsToken: false });
-  }
-  for (const { route, part, needsToken = false } of guarded?.parts ?? []) {
+  for (const route of urls) routes.push({ route, part: null });
+  for (const { route, part } of guarded?.parts ?? []) {
     if (!urls.has(route)) {
       throw new Error(
         `The part "${part}" is of ${route}, a route this scope does not have`,
       );
     }
-    routes.push({ route, part, needsToken });
+    routes.push({ route, part });
   }
   return routes;
 }

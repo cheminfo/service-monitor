@@ -65,9 +65,9 @@ export function registerRuleRoutes(
       preHandler,
       config: changeConfig,
       schema: documented({
-        summary: 'Create a token for a line of a rule',
+        summary: 'Create a token for a rule',
         description:
-          'The token opens a part of a route that needs one, from the addresses of the rule and within its limits. The answer holds the token itself.',
+          'Whoever sends the token is judged by the rule, from its addresses, and served on the lines that need a token. Each token is counted alone. The answer holds the token itself.',
         params: ID_PARAMS,
         body: TOKEN_BODY,
       }),
@@ -78,21 +78,18 @@ export function registerRuleRoutes(
       const { access } = await store();
       const now = Date.now();
       const { id } = request.params;
-      const rules = access.readAgain(now);
       const secret = await createToken();
-      const added = access.rules.addToken(
-        id,
-        checked,
-        (route, part) => rules.needsToken(route, part),
-        { changedBy: changer?.(request) ?? null, now, secret },
-      );
+      const added = access.rules.addToken(id, checked, {
+        changedBy: changer?.(request) ?? null,
+        now,
+        secret,
+      });
       if (added === undefined) {
         return notFound(
           reply,
           `No rule that can have a token has the id ${id}.`,
         );
       }
-      if (typeof added === 'string') return conflict(reply, added);
       const created: CreatedAccessToken = { ...added, token: secret.token };
       return reply.code(201).header('cache-control', 'no-store').send(created);
     },

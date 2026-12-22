@@ -12,16 +12,15 @@ import {
   from,
   on,
   serve,
+  withToken,
 } from './guardedServer.ts';
 
 const MINUTE = 60_000;
 const ITEMS = '/api/items/:id';
-const HELD: RouteRuleInput = {
-  ...on(ITEMS, [{ requests: 2, windowMs: MINUTE }], 'full'),
-  tokenOnly: true,
-};
+const LIMITS = [{ requests: 2, windowMs: MINUTE }];
+const HELD: RouteRuleInput = withToken(on(ITEMS, LIMITS, 'full'));
 
-test('a part has limits of its own for token holders, and stays closed to the others', async () => {
+test('a line for token holders has limits of its own, and refuses the others', async () => {
   const store = await openStore();
   const lab = addRule(
     store,
@@ -50,7 +49,7 @@ test('a part has limits of its own for token holders, and stays closed to the ot
   ]);
 });
 
-test('a token opens its part alone, when the rule refuses the route', async () => {
+test('a token opens the line that needs it alone, when the rule refuses the route', async () => {
   const store = await openStore();
   const lab = addRule(store, 'Lab', ['203.0.113.0/24'], [HELD]);
   const fastify = await serve(store, { parts: FULL });
@@ -65,19 +64,41 @@ test('a token opens its part alone, when the rule refuses the route', async () =
   await expect(statusOf({}, '/api/items/7')).resolves.toBe(403);
 });
 
-test('only a line that allows something on a part is for token holders', () => {
+test('a line keeps what it says, and leaves null what it takes from the line above', () => {
   const { routes } = checked({
     kind: 'everyone',
     routes: [
       HELD,
-      { ...on(ITEMS, 'allow'), tokenOnly: true },
-      { ...on(ITEMS, 'block', 'quick'), tokenOnly: true },
-      { ...on(ITEMS, 'allow', 'slow'), tokenOnly: false },
+      withToken({ route: ITEMS, part: null }),
+      { route: ITEMS, part: 'quick', policy: null, needsToken: null },
+      { ...on(ITEMS, 'allow', 'slow'), needsToken: false },
     ],
   });
-  const forTokens: Array<string | null> = [];
-  for (const { part, tokenOnly } of routes) if (tokenOnly) forTokens.push(part);
+  const closed = checked({
+    kind: 'everyone',
+    routes: [withToken({ route: null })],
+  });
 
-  expect(routes).toHaveLength(5);
-  expect(forTokens).toStrictEqual(['full']);
+  // "quick" says nothing, so it is dropped.
+  expect(routes).toStrictEqual([
+    { route: null, part: null, policy: 'block', limits: [], needsToken: false },
+    { route: ITEMS, part: null, policy: null, limits: [], needsToken: true },
+    {
+      route: ITEMS,
+      part: 'full',
+      policy: 'limit',
+      limits: LIMITS,
+      needsToken: true,
+    },
+    {
+      route: ITEMS,
+      part: 'slow',
+      policy: 'allow',
+      limits: [],
+      needsToken: false,
+    },
+  ]);
+  expect(closed.routes).toStrictEqual([
+    { route: null, part: null, policy: 'block', limits: [], needsToken: true },
+  ]);
 });

@@ -23,8 +23,10 @@ the monitor's routes with the accounts.
   service's own `sqlite/db.sqlite`, in every project — `monitorStorePath()`
   returns it. Every process opens it with its own connection; SQLite's
   write-ahead log lets them write at once. The store's tables carry a
-  migration record of their own (`service_monitor_version`), so the host may
-  keep tables of its own in the same file.
+  migration record of their own (`service_monitor_schema`), so the host may
+  keep tables of its own in the same file. A file made by a version before
+  the migrations were merged is refused: delete it, and the tables are made
+  again, empty.
 - **A line has a level and a topic.** The level is pino's number, which
   fifo-logger shares: 10 `trace` … 60 `fatal`. The topic is the name of the
   logger that wrote it; a line Fastify wrote for a request is `http`.
@@ -68,19 +70,19 @@ the monitor's routes with the accounts.
   together. An IPv6 client is counted by its /64.
 - **A part of a route may have its own rule.** The host names what a parameter
   asks for, such as a costly algorithm: it is a column beside the route in the
-  rules, in the requests and in the statistics. It may need a token: the known
-  addresses are then refused as any other.
+  rules, in the requests and in the statistics. A part has no rights of its
+  own: only the rules say what it may do.
 - **A list holds ranges and host names.** A host name is looked up every five
   minutes, so its rule follows a machine whose address changes; its last
   addresses stay when a lookup fails.
-- **A token opens one line of a rule**: a part of a route that needs a token.
-  It has a name and a validity, and nothing else: it is used from its rule's
-  addresses, within the limits of its line, and goes with its rule. One that is
-  unknown, has ended, is disabled or comes from another address is refused, and
-  so is an address a more specific rule refuses on that route.
-- **A line may set the limits of its tokens** (`tokenOnly`): without a token, the
-  part stays closed. Otherwise a token takes what the rule says of the route.
-  Each token is counted alone.
+- **A line may need a token** (`needsToken`): it serves only the holders of a
+  token of its rule, and refuses the others with `tokenNeeded`. A line that
+  does not say follows the line above it, as for its policy.
+- **A token belongs to a rule**, the Who: its holder is served as that rule
+  says, from its addresses, on every line, those needing a token included. It
+  has a name and a validity, and goes with its rule. Each token is counted
+  alone. One that is unknown, has ended, is disabled or comes from another
+  address is refused, and so is an address a more specific rule refuses there.
 - **A token can be copied again** by whoever may change the rules. The store
   keeps it as it is, so whoever reads its file or a backup can use it. Its holder
   sends it as `Authorization: Bearer <token>`. The requests show the token that
@@ -271,7 +273,7 @@ guardAccess(scope, {
     name: 'algorithm', // the heading of their column, and the word a refused client reads
     parts: [
       { route: '/predict', part: 'fast' },
-      { route: '/predict', part: 'network', needsToken: true },
+      { route: '/predict', part: 'network' },
     ],
     // Read once the query and the body are validated.
     partOf: (request) => request.query.algorithm,
@@ -286,6 +288,8 @@ guardAccess(scope, {
           limits: [{ requests: 60, windowMs: 60_000 }],
         },
         { route: '/predict', part: 'fast', policy: 'allow' },
+        // Only the holders of a token, within the limits of /predict.
+        { route: '/predict', part: 'network', needsToken: true },
       ],
     },
   ],
@@ -293,16 +297,12 @@ guardAccess(scope, {
 ```
 
 Inside a rule, the line of a part comes first, then the one of its route, then
-the one of every route, which refuses unless the rule says otherwise. The requests of a route are counted together whatever their part,
-but for a part the rule names, counted alone.
-
-A part with `needsToken` is closed until somebody opens it, in a database
-written before too. A token made for it opens it, from its rule's addresses and
-within what that rule says of the route. Without a token, only a line that names
-the part opens it: the line of its route is not enough. A line with `tokenOnly`
-keeps it closed, and its limits are for the holders of a token.
-Any other request is answered 401. A part of a route the scope does not have
-stops the server, rather than leave it open.
+the one of every route, which refuses unless the rule says otherwise. A line
+with no `policy` takes it, and its limits, from the line above; one with no
+`needsToken` takes that too. The requests of a route are counted together
+whatever their part, but for a part whose own line gives the policy, counted
+alone. A part of a route the scope does not have stops the server, rather than
+leave it open.
 
 `dependsOn` names the routes answered from others:
 
@@ -326,6 +326,7 @@ sentence then the refusal text, and the reason as a word.
 | -------------- | ----------------------- | --------------------------------------------------------------------------------------------------------- |
 | `blocked`      | 403                     | the rule naming its address refuses the route                                                             |
 | `unlisted`     | 403                     | no rule names it, and everyone's refuses the route                                                        |
+| `tokenNeeded`  | 401                     | the line that decides serves only the holders of a token, and it sent none                                |
 | `tokenRefused` | 401                     | its token is unknown, has ended, is disabled, is for other addresses, or a rule refuses its address there |
 | `limit`        | 429, with `retry-after` | it used one of its limits up                                                                              |
 
@@ -338,20 +339,20 @@ The plugin answers the statistics and changes the rules; `accessChangeConfig`
 and `accessChanger` work as `jobRequestConfig` and `jobRequester` do, and
 `requestRetention` sets how long requests are kept.
 
-| Route                             | Answers                                                                                                                                                 |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /requests`                   | a page of requests, the newest first; `address`, `ruleId`, `route`, `part`, `source`, `access`, `failed`, `before`, `limit`                             |
-| `GET /requests/stats`             | the requests of a period by source, by access, and by route and part, by the hour up to a week; `route` and `part`, `ruleId` or `address`               |
-| `GET /requests/addresses`         | the busiest addresses of a period, with the rule that decided each                                                                                      |
-| `GET /requests/refused`           | the requests refused over a period by reason, and the addresses refused the most; `address`, `limit`                                                    |
-| `GET /access`                     | the routes and their parts, the host names and every rule, with its requests over the period and what is used of its limits                             |
-| `GET /access/decision`            | what the rules say of `address` on each route, what it used of its limits, and why                                                                      |
-| `POST /access/rules`              | add a rule for addresses: 201; 400 with the reason, 409 when its addresses already have a rule                                                          |
-| `POST /access/rules/:id/tokens`   | create a token for a line of the rule, `{ label, route, part, expiresAt }`: 201 with the token; 409 when the line needs no token or the rule refuses it |
-| `GET /access/rules/:id/token`     | a token whole, to whoever may change the rules; 404 when the id is not one, 409 when it was created before tokens were kept                             |
-| `PUT`, `DELETE /access/rules/:id` | change or remove a rule, its tokens with it; everyone's is only changed                                                                                 |
-| `PATCH /access/rules/:id`         | `{ disabled }`: skip a rule or a token, or take it into account again                                                                                   |
-| `PUT /access/settings`            | the text a refused client is told                                                                                                                       |
+| Route                             | Answers                                                                                                                                   |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /requests`                   | a page of requests, the newest first; `address`, `ruleId`, `route`, `part`, `source`, `access`, `failed`, `before`, `limit`               |
+| `GET /requests/stats`             | the requests of a period by source, by access, and by route and part, by the hour up to a week; `route` and `part`, `ruleId` or `address` |
+| `GET /requests/addresses`         | the busiest addresses of a period, with the rule that decided each                                                                        |
+| `GET /requests/refused`           | the requests refused over a period by reason, and the addresses refused the most; `address`, `limit`                                      |
+| `GET /access`                     | the routes and their parts, the host names and every rule, with its requests over the period and what is used of its limits               |
+| `GET /access/decision`            | what the rules say of `address` on each route, what it used of its limits, and why                                                        |
+| `POST /access/rules`              | add a rule for addresses: 201; 400 with the reason, 409 when its addresses already have a rule                                            |
+| `POST /access/rules/:id/tokens`   | create a token for the rule, `{ label, expiresAt }`: 201 with the token; 404 when no rule that can have one has the id                    |
+| `GET /access/rules/:id/token`     | a token whole, to whoever may change the rules; 404 when the id is not one, 409 when it was created before tokens were kept               |
+| `PUT`, `DELETE /access/rules/:id` | change or remove a rule, its tokens with it; everyone's is only changed                                                                   |
+| `PATCH /access/rules/:id`         | `{ disabled }`: skip a rule or a token, or take it into account again                                                                     |
+| `PUT /access/settings`            | the text a refused client is told                                                                                                         |
 
 ## Frontend
 
@@ -378,14 +379,16 @@ now; with `canStartJobs`, a button runs it now, asking first for a job that
 says what it costs. The Requests tab charts the requests of a period by
 source, access or route, totals each route and each of its parts, and lists the
 latest requests, filtered by address, rule, source, access or failure. The
-Access tab lists every rule, a row for each route or part it names or leaves
-closed and a column for each window, with its requests (a click charts them),
-and under each line that needs a token, the tokens made for it; then what the
-rules say of one address, the refused addresses by reason, the busiest
-addresses, and the text a refused client reads. With `canManageAccess`, all of
-it is changed there: a rule is added, changed, disabled or removed, its ranges
-drawn bit by bit and its limits as a tree of routes, and a token is created on
-its line and shown at once.
+Access tab lists every rule, a row for each route or part it names, a key on
+those that need a token, and a column for each window, with its requests (a
+click charts them), and under its name, its tokens; then what the rules say of
+one address, the refused addresses by reason, the busiest addresses, and the
+text a refused client reads. With `canManageAccess`, all of it is changed
+there: a rule is added, changed, disabled or removed, its ranges drawn bit by
+bit, its limits as a tree of its own lines with a Token box on each, a line
+for a route or a part added from a menu only where it differs from the line
+for every route, and its tokens listed, created and shown at once, in its
+dialog too.
 `<LogsViewer>`, `<ProcessesTable>`, `<JobsTable>`, `<HostPanel>`,
 `<HealthChecks>`, `<RequestsPanel>` and `<AccessPanel>` are its parts, for a
 host whose page holds more. The panels are styled with

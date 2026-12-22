@@ -26,7 +26,8 @@ export interface RateLimit {
 
 /**
  * What a rule allows on one route or one part of it, or on every route it
- * does not name.
+ * does not name. A line follows the one it is under for what it leaves null:
+ * a part its route, a route every route.
  */
 export interface RouteRule {
   /**
@@ -39,25 +40,29 @@ export interface RouteRule {
    * does not name. Only a route has parts.
    */
   part: string | null;
-  policy: AccessPolicy;
+  /**
+   * What it allows; null for what the line above allows. Never null on the
+   * line for every route.
+   */
+  policy: AccessPolicy | null;
   /**
    * The limits of the `limit` policy, the shortest window first, every one of
    * them held; empty for the other policies. Each route is counted alone, its
-   * parts together but for those the rule names.
+   * parts together but for those whose line has a policy of its own.
    */
   limits: RateLimit[];
   /**
-   * Whether the line is for token holders only, on a part that needs a token.
-   * Each token is counted alone.
-   * @default false — it opens the part without a token
+   * Whether it serves only the holders of a token of the rule: a request
+   * without one is answered 401. Null for what the line above says. Never null
+   * on the line for every route.
    */
-  tokenOnly?: boolean;
+  needsToken: boolean | null;
 }
 
 /**
  * Whose requests a rule names.
  *
- * - `token`: those carrying its token, on the line of the rule it opens.
+ * - `token`: those carrying its token, from the addresses of its rule.
  * - `addresses`: those of its addresses.
  * - `everyone`: all the others. There is one, and it is never removed.
  */
@@ -72,9 +77,9 @@ export type RateLimitScope = 'address' | 'rule';
 /**
  * Who, on which routes, and how many requests.
  *
- * A token opens one line of a rule, a part of a route that needs a token:
- * its addresses, its routes and its way of counting are those of its rule,
- * read again at every request.
+ * A token belongs to a rule: whoever sends it is judged by that rule, with a
+ * token, from the rule's addresses. Its addresses are those of its rule, read
+ * again at every request; each token is counted alone.
  */
 export interface AccessRule {
   id: number;
@@ -109,9 +114,9 @@ export interface AccessRule {
    */
   isTokenKept: boolean;
   /**
-   * What it allows, route by route; the one for every other route first, which
-   * refuses them unless an operator wrote otherwise. A token's is the line it
-   * opens, with what its rule allows there.
+   * What it allows, route by route: each route before its parts, and the line
+   * for every other route first, which refuses them unless an operator wrote
+   * otherwise. Empty for a token: its rule's lines decide.
    */
   routes: RouteRule[];
   limitScope: RateLimitScope;
@@ -147,21 +152,13 @@ export interface AccessToken {
 export interface CreatedAccessToken extends AccessRule, AccessToken {}
 
 /**
- * A token as written by an operator, for a line of a rule.
+ * A token as written by an operator, for a rule.
  */
 export interface AccessTokenInput {
   /**
    * Whose token it is.
    */
   label: string;
-  /**
-   * The route of the line, as declared.
-   */
-  route: string;
-  /**
-   * The part of the route, one that needs a token.
-   */
-  part: string;
   /**
    * When it ends, in unix milliseconds.
    * @default null — it never does
@@ -211,16 +208,18 @@ export interface RouteRuleInput {
    * @default null — every part the rule does not name
    */
   part?: string | null;
-  policy: AccessPolicy;
+  /**
+   * @default null — what the line above allows; `block` on the line for every route
+   */
+  policy?: AccessPolicy | null;
   /**
    * Required by the `limit` policy, ignored by the others.
    * @default []
    */
   limits?: RateLimit[];
   /**
-   * Whether the line is for token holders only. Ignored on a whole route, and
-   * by the `block` policy.
-   * @default false — it opens the part without a token
+   * Whether it serves only the holders of a token of the rule.
+   * @default null — what the line above says; false on the line for every route
    */
-  tokenOnly?: boolean;
+  needsToken?: boolean | null;
 }

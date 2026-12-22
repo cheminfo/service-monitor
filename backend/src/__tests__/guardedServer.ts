@@ -22,12 +22,12 @@ import type {
 } from '../types.ts';
 
 /**
- * The part of `/api/items/:id` that needs a token: its `mode` is `full` when
- * the query says `full=1`.
+ * A part of `/api/items/:id`: its `mode` is `full` when the query says
+ * `full=1`.
  */
 export const FULL: GuardedParts = {
   name: 'mode',
-  parts: [{ route: '/api/items/:id', part: 'full', needsToken: true }],
+  parts: [{ route: '/api/items/:id', part: 'full' }],
   partOf: (request) =>
     (request.query as { full?: string }).full === '1' ? 'full' : undefined,
 };
@@ -101,6 +101,15 @@ export function on(
 }
 
 /**
+ * A line that serves only the holders of a token of the rule.
+ * @param line - the line; without a policy, it takes the one above
+ * @returns it
+ */
+export function withToken(line: RouteRuleInput): RouteRuleInput {
+  return { ...line, needsToken: true };
+}
+
+/**
  * Write a rule of addresses to a store.
  * @param store - the store
  * @param label - who they belong to
@@ -147,12 +156,11 @@ export function ruleEveryone(store: MonitorStore, routes: RouteRuleInput[]) {
 }
 
 /**
- * Write a new token for a line of a rule. The line must be declared already:
- * serve first.
+ * Write a new token for a rule.
  * @param store - the store
  * @param label - whose token it is
  * @param parent - its rule
- * @param rest - its line, `/api/items/:id` with `full` unless said, and its end
+ * @param rest - its end
  * @returns the token itself, and its rule
  */
 export async function addToken(
@@ -161,14 +169,11 @@ export async function addToken(
   parent: Pick<AccessRule, 'id'>,
   rest: Partial<AccessTokenInput> = {},
 ) {
-  const input = { label, route: '/api/items/:id', part: 'full', ...rest };
   const now = Date.now();
-  const rules = store.access.readAgain(now);
   const secret = await createToken();
   const rule = store.access.rules.addToken(
     parent.id,
-    written(checkToken(input)),
-    (route, part) => rules.needsToken(route, part),
+    written(checkToken({ label, ...rest })),
     { changedBy: null, now, secret },
   );
   return { token: secret.token, rule: written(rule) };

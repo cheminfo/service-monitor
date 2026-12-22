@@ -12,6 +12,8 @@ import { HelpIcon } from 'react-cheminfo/ui';
 import { messageOf } from '../requests/useLoaded.ts';
 import type { AccessRuleInput, GuardedRoute } from '../types.ts';
 
+import type { DialogTokensProps } from './DialogTokens.tsx';
+import { DialogTokens } from './DialogTokens.tsx';
 import { RouteLimitsFields } from './RouteLimitsFields.tsx';
 import { RuleFields } from './RuleFields.tsx';
 import type { EditedRule } from './ruleDraft.ts';
@@ -31,6 +33,11 @@ export interface RuleDialogProps {
    */
   partName: string | null;
   /**
+   * The rule's tokens, and what may be done with them.
+   * @default undefined — they are not shown
+   */
+  tokens?: Omit<DialogTokensProps, 'isNew'>;
+  /**
    * Keep the rule: rejects with the server's sentence when it refuses.
    */
   onSave: (input: AccessRuleInput) => Promise<unknown>;
@@ -38,15 +45,15 @@ export interface RuleDialogProps {
 }
 
 /**
- * A dialog to add a rule or change one: whose requests it names, and how many
- * it lets through on each route. It stays open and says why when the rule is
- * not kept.
+ * A dialog to add a rule or change one: whose requests it names, how many it
+ * lets through on each route, which lines need a token, and its tokens. It
+ * stays open and says why when the rule is not kept.
  * @param props - See {@link RuleDialogProps}.
  * @returns The dialog, open.
  */
 export function RuleDialog(props: RuleDialogProps) {
-  const { edited, routes, partName, onSave, onClose } = props;
-  const [draft, setDraft] = useState(() => draftOfRule(edited, routes));
+  const { edited, routes, partName, tokens, onSave, onClose } = props;
+  const [draft, setDraft] = useState(() => draftOfRule(edited));
   const [error, setError] = useState<string>();
   const [isSaving, setIsSaving] = useState(false);
   const save = () => {
@@ -104,14 +111,20 @@ export function RuleDialog(props: RuleDialogProps) {
           />
         </h4>
         <p className="monitor-form__words">
-          Everything is refused until a line allows it. A line follows the one
-          it is under, until it says something of its own.
+          The line for every route decides, unless a line for a route
+          {partName === null ? '' : ` or an ${partName}`} says otherwise. Add
+          one only where they differ. A ticked Token serves only the holders of
+          a token of this rule.
         </p>
         <RouteLimitsFields
           draft={draft}
+          guarded={routes}
           partName={partName}
           onChange={setDraft}
         />
+        {tokens !== undefined && (
+          <DialogTokens isNew={!('id' in edited)} {...tokens} />
+        )}
         {error !== undefined && (
           <Callout intent="danger" icon="error" title="The rule was not kept">
             {error}

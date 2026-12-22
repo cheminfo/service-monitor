@@ -102,12 +102,9 @@ export function accessStatusOf(
   let token: AccessStatusToken | null = null;
   if (found !== undefined) {
     const { rule, problem } = found;
-    const line = rule?.routes[0];
     token = {
       isAccepted,
       problem: problem === undefined ? null : PROBLEMS[problem](read),
-      route: line?.route ?? null,
-      part: line?.part ?? null,
       expiresAt: rule?.expiresAt ?? null,
     };
   }

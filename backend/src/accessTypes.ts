@@ -53,11 +53,6 @@ export interface GuardedRoute {
    * The part; null for the route itself.
    */
   part: string | null;
-  /**
-   * Whether it needs a token: a rule for addresses or for everyone opens it
-   * only when it names it.
-   */
-  needsToken: boolean;
 }
 
 /**
@@ -180,16 +175,19 @@ export interface AccessDecision {
    */
   part: string | null;
   /**
-   * The part when the rule names it, its requests then being counted alone;
-   * null when the rule speaks of the whole route or of every one.
+   * The part when its line has a policy of its own, its requests then being
+   * counted alone; null when the rule's line for the route, or for every one,
+   * decides.
    */
   namedPart: string | null;
   /**
-   * Whether the part needs a token.
+   * Whether the line that decides serves only the holders of a token: the
+   * verdict is then `block` without one.
    */
   needsToken: boolean;
   /**
-   * The rule that decides; null for a token no rule knows.
+   * The rule that decides, a token's when one is accepted; null for a token no
+   * rule knows.
    */
   rule: AccessRule | null;
   verdict: AccessPolicy;

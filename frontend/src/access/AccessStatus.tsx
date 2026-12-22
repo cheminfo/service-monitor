@@ -1,4 +1,4 @@
-import { Button, Callout, InputGroup, Spinner, Tag } from '@blueprintjs/core';
+import { Button, Callout, InputGroup, Spinner } from '@blueprintjs/core';
 import { useCallback, useState } from 'react';
 import { formatInteger, formatRelativeTime } from 'react-cheminfo/core';
 
@@ -91,9 +91,7 @@ export function AccessStatus(props: AccessStatusProps) {
           />
         )}
       </form>
-      {value.token !== null && (
-        <TokenState token={value.token} partName={partName} />
-      )}
+      {value.token !== null && <TokenState token={value.token} />}
       <h3>What it sent</h3>
       <table className="monitor-status__counts">
         <tbody>
@@ -110,12 +108,8 @@ export function AccessStatus(props: AccessStatusProps) {
   );
 }
 
-function TokenState(props: {
-  token: AccessStatusToken;
-  partName: string | null;
-}) {
-  const { token, partName } = props;
-  const { isAccepted, problem, route, part, expiresAt } = token;
+function TokenState(props: { token: AccessStatusToken }) {
+  const { isAccepted, problem, expiresAt } = props.token;
   if (!isAccepted) {
     return (
       <Callout intent="warning" icon="key">
@@ -129,14 +123,8 @@ function TokenState(props: {
       : `It ends ${formatRelativeTime(expiresAt)}.`;
   return (
     <Callout intent="success" icon="key">
-      It opens <code>{route}</code>
-      {part !== null && (
-        <>
-          {' '}
-          with {partName ?? 'part'} <Tag minimal>{part}</Tag>
-        </>
-      )}{' '}
-      from this address. {ends} The table above shows what it allows.
+      It is accepted from this address. {ends} The table above shows what it
+      allows.
     </Callout>
   );
 }

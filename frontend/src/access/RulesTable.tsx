@@ -10,7 +10,6 @@ import { windowsOf } from './limitDraft.ts';
 import { listedRules } from './listedRules.ts';
 import { routeNames } from './routeNames.ts';
 import type { EditedRule } from './ruleDraft.ts';
-import type { TokenLine } from './ruleLines.ts';
 
 /**
  * The rules, which one is charted, and what the reader may do with them.
@@ -44,10 +43,10 @@ export interface RulesTableProps {
    */
   onEdit?: (edited: EditedRule) => void;
   /**
-   * Start a token for a line of a rule.
+   * Start a token for a rule.
    * @default undefined — the rules are read, not changed
    */
-  onCreateToken?: (line: TokenLine) => void;
+  onCreateToken?: (rule: AccessRuleView) => void;
   /**
    * Read a token from the server, to copy it.
    * @default undefined — none can be copied

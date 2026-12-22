@@ -1,9 +1,9 @@
-import { HTMLSelect, InputGroup } from '@blueprintjs/core';
+import { Button, Checkbox, HTMLSelect, InputGroup } from '@blueprintjs/core';
 
 import { spellInterval } from '../jobs/jobWords.ts';
 
 import type { TreeLine } from './limitTree.ts';
-import { choiceOf, choicesOf, isFollowing } from './limitTree.ts';
+import { choicesOf } from './limitTree.ts';
 import type { RowChange } from './rowChange.ts';
 import type { RouteDraft } from './ruleDraft.ts';
 import { rowName } from './ruleDraft.ts';
@@ -19,6 +19,11 @@ export interface LimitsLineProps {
    */
   followed: RouteDraft | undefined;
   /**
+   * Whether the line serves only the holders of a token, said by it or by
+   * the line above.
+   */
+  needsToken: boolean;
+  /**
    * The windows of the columns, in milliseconds.
    */
   columns: readonly number[];
@@ -30,24 +35,32 @@ export interface LimitsLineProps {
    * Called with what is picked or typed.
    */
   onChange: (change: RowChange) => void;
+  /**
+   * Remove the line.
+   * @default undefined — it stays: the line for every route
+   */
+  onRemove?: () => void;
 }
 
 /**
- * One line of the tree: its name under the one it follows, what it may send,
- * then its fields when it is held to limits, else what comes of its choice.
+ * One line of the tree: its name under the one it follows, whether it needs a
+ * token, what it may send, then its fields when it is held to limits, else
+ * what comes of its choice, and a button that removes it. What a line takes
+ * from the one above is grey.
  * @param props - See {@link LimitsLineProps}.
  * @returns The table row.
  */
 export function LimitsLine(props: LimitsLineProps) {
-  const { line, followed, columns, nameOf, onChange } = props;
-  const { row, strokes } = line;
+  const { line, followed, needsToken, columns, nameOf, onChange, onRemove } =
+    props;
+  const { row, strokes, withRoute } = line;
   const { route, part, policy, limits } = row;
   const nameOfRow = (one: RouteDraft) =>
     rowName({ route: one.route && nameOf(one.route), part: one.part });
   const name = nameOfRow(row);
   const above = followed && nameOfRow(followed);
-  const choices = choicesOf(row, above);
-  const isQuiet = isFollowing(row);
+  const choices = choicesOf(above);
+  const isQuiet = policy === 'none';
   return (
     <tr
       data-testid="monitor-limits-row"
@@ -61,21 +74,41 @@ export function LimitsLine(props: LimitsLineProps) {
               className={`monitor-tree__stroke monitor-tree__${stroke}`}
             />
           ))}
-          {route === null ? 'Every route' : (part ?? nameOf(route))}
+          {route === null
+            ? 'Every route'
+            : withRoute
+              ? name
+              : (part ?? nameOf(route))}
         </span>
       </th>
+      <td
+        className={`monitor-limits__token${row.needsToken === null ? ' monitor-limits__inherited' : ''}`}
+      >
+        <Checkbox
+          checked={needsToken}
+          aria-label={`${name} needs a token`}
+          title={
+            row.needsToken === null && above !== undefined
+              ? `As ${above}`
+              : undefined
+          }
+          onChange={(event) =>
+            onChange({ needsToken: event.currentTarget.checked })
+          }
+        />
+      </td>
       <td>
         <HTMLSelect
           minimal
           aria-label={`What ${name} may be sent`}
-          value={choiceOf(row)}
+          value={policy}
           onChange={(event) => {
             const { value } = event.currentTarget;
-            const picked = choices.find(({ id }) => id === value);
-            if (picked !== undefined) onChange(picked.change);
+            const picked = choices.find((one) => one.policy === value);
+            if (picked !== undefined) onChange({ policy: picked.policy });
           }}
         >
-          {choices.map(({ id, words }) => (
+          {choices.map(({ policy: id, words }) => (
             <option key={id} value={id}>
               {words}
             </option>
@@ -101,6 +134,17 @@ export function LimitsLine(props: LimitsLineProps) {
       ) : (
         <td colSpan={columns.length} />
       )}
+      <td className="monitor-limits__remove">
+        {onRemove !== undefined && (
+          <Button
+            size="small"
+            variant="minimal"
+            icon="cross"
+            aria-label={`Remove the line of ${name}`}
+            onClick={onRemove}
+          />
+        )}
+      </td>
     </tr>
   );
 }

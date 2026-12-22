@@ -19,21 +19,25 @@ const REPORT: DependentRoutes = {
 
 test('a route that depends on others is not one the rules name', async () => {
   const store = await openStore();
-  store.access.declareRoutes([
-    { route: '/report', part: null, needsToken: false },
-  ]);
+  store.access.declareRoutes([{ route: '/report', part: null }]);
   ruleEveryone(store, [on('/items', 'allow'), on('/report', 'allow')]);
   await serveReport(store);
 
   expect(store.access.routes()).toStrictEqual([
-    { route: '/items', part: null, needsToken: false },
-    { route: '/items', part: 'full', needsToken: false },
-    { route: '/users', part: null, needsToken: false },
+    { route: '/items', part: null },
+    { route: '/items', part: 'full' },
+    { route: '/users', part: null },
   ]);
   // The line of a rule that named it goes with it.
   expect(store.access.rules.list()[0]?.routes).toStrictEqual([
-    { route: null, part: null, policy: 'block', limits: [] },
-    { route: '/items', part: null, policy: 'allow', limits: [] },
+    { route: null, part: null, policy: 'block', limits: [], needsToken: false },
+    {
+      route: '/items',
+      part: null,
+      policy: 'allow',
+      limits: [],
+      needsToken: null,
+    },
   ]);
 });
 

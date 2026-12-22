@@ -1,16 +1,15 @@
 import { expect, test } from 'vitest';
 
 import type { AccessRule } from '../../types.ts';
-import { changeRoute } from '../rowChange.ts';
+import { addRow, changeRoute } from '../rowChange.ts';
 import { draftOfRule, ruleOfDraft } from '../ruleDraft.ts';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const NOW = 1_790_000_000_000;
-const CARBON = { route: '/v1/predict/carbon', part: null, needsToken: false };
-const PROTON = { route: '/v1/predict/proton', part: null, needsToken: false };
-const ROUTES = [CARBON, PROTON];
+const CARBON = { route: '/v1/predict/carbon', part: null };
+const PROTON = { route: '/v1/predict/proton', part: null };
 const EVERY = { route: null, part: null };
 
 const RULE: AccessRule = {
@@ -28,6 +27,7 @@ const RULE: AccessRule = {
       part: null,
       policy: 'limit',
       limits: [{ requests: 50, windowMs: HOUR }],
+      needsToken: null,
     },
   ],
   limitScope: 'address',
@@ -38,25 +38,18 @@ const RULE: AccessRule = {
   changedBy: null,
 };
 
-test('a rule gets a row for every route, and sends back the ones it names', () => {
-  const draft = draftOfRule(RULE, ROUTES);
+test('a rule gets a row for every route and one for each line it has, and sends them back', () => {
+  const draft = draftOfRule(RULE);
 
   expect(draft).toStrictEqual({
     kind: 'addresses',
     label: 'Lab',
     addresses: '192.0.2.0/24\nlab.example.org',
     routes: [
-      {
-        ...EVERY,
-        needsToken: false,
-        tokenOnly: false,
-        policy: 'block',
-        limits: {},
-      },
-      { ...CARBON, tokenOnly: false, policy: 'none', limits: {} },
+      { ...EVERY, needsToken: false, policy: 'block', limits: {} },
       {
         ...PROTON,
-        tokenOnly: false,
+        needsToken: null,
         policy: 'limit',
         limits: { [HOUR]: '50' },
       },
@@ -69,7 +62,10 @@ test('a rule gets a row for every route, and sends back the ones it names', () =
     kind: 'addresses',
     label: 'Lab',
     addresses: ['192.0.2.0/24', 'lab.example.org'],
-    routes: [{ ...EVERY, policy: 'block', limits: [] }, ...RULE.routes],
+    routes: [
+      { ...EVERY, policy: 'block', limits: [], needsToken: false },
+      ...RULE.routes,
+    ],
     limitScope: 'address',
     note: 'course of spring',
     expiresAt: NOW + DAY,
@@ -77,35 +73,40 @@ test('a rule gets a row for every route, and sends back the ones it names', () =
 });
 
 test('a new rule that starts from a line covers that line alone', () => {
-  const draft = draftOfRule(
-    {
-      kind: 'addresses',
-      addresses: ['192.0.2.1'],
-      routes: [{ ...EVERY, route: CARBON.route, policy: 'limit', limits: [] }],
-    },
-    ROUTES,
-  );
+  const draft = draftOfRule({
+    kind: 'addresses',
+    addresses: ['192.0.2.1'],
+    routes: [
+      {
+        ...EVERY,
+        route: CARBON.route,
+        policy: 'limit',
+        limits: [],
+        needsToken: null,
+      },
+    ],
+  });
 
   expect(draft.routes.map(({ policy }) => policy)).toStrictEqual([
     'block',
     'limit',
-    'none',
   ]);
 });
 
-test('a rule on a route no longer guarded keeps its row', () => {
-  const draft = draftOfRule(RULE, [CARBON]);
+test('a rule keeps the row of a route, guarded or not', () => {
+  const draft = draftOfRule(RULE);
 
   expect(draft.routes.at(-1)).toStrictEqual({
     ...PROTON,
-    tokenOnly: false,
+    needsToken: null,
     policy: 'limit',
     limits: { [HOUR]: '50' },
   });
 });
 
 test('each route holds limits of its own; a number typed turns its row to limits', () => {
-  let draft = draftOfRule({ kind: 'addresses', addresses: [] }, ROUTES);
+  let draft = draftOfRule({ kind: 'addresses', addresses: [] });
+  draft = addRow(addRow(draft, CARBON), PROTON);
   draft = changeRoute(draft, EVERY, { policy: 'block' });
   draft = changeRoute(draft, CARBON, { policy: 'allow' });
   draft = changeRoute(draft, PROTON, {
@@ -136,12 +137,13 @@ test('each route holds limits of its own; a number typed turns its row to limits
     label: 'Acme',
     addresses: [],
     routes: [
-      { ...EVERY, policy: 'block', limits: [] },
+      { ...EVERY, policy: 'block', limits: [], needsToken: false },
       {
         route: '/v1/predict/carbon',
         part: null,
         policy: 'allow',
         limits: [],
+        needsToken: null,
       },
       {
         route: '/v1/predict/proton',
@@ -151,6 +153,7 @@ test('each route holds limits of its own; a number typed turns its row to limits
           { requests: 5, windowMs: 5 * MINUTE },
           { requests: 20, windowMs: DAY },
         ],
+        needsToken: null,
       },
     ],
     limitScope: 'address',
@@ -161,12 +164,12 @@ test('each route holds limits of its own; a number typed turns its row to limits
 
 test('a new rule refuses everything; a limit without a number is refused in words', () => {
   const edited = { kind: 'addresses' as const, addresses: ['198.51.100.7'] };
-  const draft = draftOfRule(edited, ROUTES);
+  const draft = draftOfRule(edited);
 
   expect(draft.addresses).toBe('198.51.100.7');
   expect(draft.limitScope).toBe('address');
   expect(ruleOfDraft(draft, edited, NOW)).toMatchObject({
-    routes: [{ ...EVERY, policy: 'block', limits: [] }],
+    routes: [{ ...EVERY, policy: 'block', limits: [], needsToken: false }],
   });
   expect(
     ruleOfDraft(changeRoute(draft, EVERY, { policy: 'limit' }), edited, NOW),

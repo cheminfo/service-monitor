@@ -56,7 +56,7 @@ export class MonitorStore {
     const database = new DatabaseSync(path);
     try {
       if (path !== ':memory:') applyPragmas(database);
-      await migrate(database);
+      await migrate(database, path);
     } catch (error: unknown) {
       database.close();
       throw error;

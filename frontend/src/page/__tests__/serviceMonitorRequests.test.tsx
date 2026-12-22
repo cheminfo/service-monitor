@@ -188,7 +188,7 @@ test('the access tab says what the rules make of an address on each route, and s
         rule: EVERYONE,
         verdict: 'block',
         limits: [],
-        refusal: 'unlisted',
+        refusal: 'tokenNeeded',
         reason: '"nn" needs a token.',
         usage: [],
       },

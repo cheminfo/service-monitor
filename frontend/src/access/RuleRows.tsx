@@ -8,8 +8,7 @@ import { RuleTokens } from './RuleTokens.tsx';
 import { RuleWho } from './RuleWho.tsx';
 import type { EditedRule } from './ruleDraft.ts';
 import { rowName } from './ruleDraft.ts';
-import type { RuleLine, TokenLine } from './ruleLines.ts';
-import { linesOf, opensToToken, tokensOf } from './ruleLines.ts';
+import { linesOf, needsAnyToken, tokensOf } from './ruleLines.ts';
 
 /**
  * A rule, and the columns around it.
@@ -17,7 +16,7 @@ import { linesOf, opensToToken, tokensOf } from './ruleLines.ts';
 export interface RuleRowsProps {
   rule: AccessRuleView;
   /**
-   * Every rule, to find the tokens of its lines.
+   * Every rule, to find its tokens.
    */
   rules: readonly AccessRuleView[];
   hosts: readonly AccessHost[];
@@ -53,10 +52,10 @@ export interface RuleRowsProps {
    */
   onEdit?: (edited: EditedRule) => void;
   /**
-   * Start a token for one of its lines.
+   * Start a token for the rule.
    * @default undefined — the rule is read, not changed
    */
-  onCreateToken?: (line: TokenLine) => void;
+  onCreateToken?: (rule: AccessRuleView) => void;
   /**
    * Read one of its tokens from the server, to copy it.
    * @default undefined — none can be copied
@@ -75,10 +74,10 @@ export interface RuleRowsProps {
 }
 
 /**
- * A rule: whose it is, a row for each route and each part it names and each
- * part it leaves closed, in the order they are tried, what it was asked over
- * the period, and the buttons that change it. Under its name, the tokens of
- * each line that needs one.
+ * A rule: whose it is, a row for each route and each part it names, in the
+ * order they are tried, what it was asked over the period, and the buttons
+ * that change it. A key marks a line that needs a token. Under its name, its
+ * tokens, when it has some or a line needs one.
  * @param props - See {@link RuleRowsProps}.
  * @returns The rows, in a body of their own.
  */
@@ -89,21 +88,8 @@ export function RuleRows(props: RuleRowsProps) {
   const { counts, label, kind, disabled } = rule;
   const lines = linesOf(rule, guarded);
   const span = lines.length;
-  const lineOf = (line: RuleLine): TokenLine | undefined => {
-    const { route, part, needsToken } = line;
-    if (!needsToken || route === null || part === null) return undefined;
-    const name = rowName({ route: nameOf(route), part });
-    return { rule, route, part, name };
-  };
-  const createFor = (line: TokenLine) =>
-    onCreateToken !== undefined && opensToToken(rule, line)
-      ? () => onCreateToken(line)
-      : undefined;
-  const tokenLines: TokenLine[] = [];
-  for (const line of lines) {
-    const tokenLine = lineOf(line);
-    if (tokenLine !== undefined) tokenLines.push(tokenLine);
-  }
+  const tokens = tokensOf(rule, rules);
+  const hasTokens = tokens.length > 0 || needsAnyToken(rule);
   return (
     <tbody
       data-testid="monitor-rule"
@@ -121,19 +107,22 @@ export function RuleRows(props: RuleRowsProps) {
                 isSelected={isSelected}
                 onToggle={onToggle}
               >
-                {tokenLines.map((line) => (
+                {hasTokens && (
                   <RuleTokens
-                    key={line.name}
-                    name={line.name}
-                    tokens={tokensOf(rule, line, rules)}
+                    ruleLabel={label}
+                    tokens={tokens}
                     now={now}
                     onSelect={onSelect}
-                    onCreate={createFor(line)}
+                    onCreate={
+                      onCreateToken === undefined
+                        ? undefined
+                        : () => onCreateToken(rule)
+                    }
                     onRead={onReadToken}
                     onDisable={onDisable}
                     onRemove={onRemove}
                   />
-                ))}
+                )}
               </RuleWho>
             </td>
           )}
@@ -143,20 +132,15 @@ export function RuleRows(props: RuleRowsProps) {
                 ? 'Every route'
                 : 'Everything else'
               : nameOf(line.route)}
+            {!hasParts && line.needsToken && <TokenKey />}
           </td>
           {hasParts && (
             <td className="monitor-nowrap">
               {line.part ?? <span className="monitor-faint">any</span>}
-              {line.needsToken && line.said !== undefined && (
-                <span className="monitor-rule__key" title="Needs a token">
-                  <Icon icon="key" size={12} />
-                </span>
-              )}
+              {line.needsToken && <TokenKey />}
             </td>
           )}
-          <LimitCells rule={rule} row={line.said} windows={windows}>
-            <CreateToken line={lineOf(line)} createFor={createFor} />
-          </LimitCells>
+          <LimitCells rule={rule} row={line.said} windows={windows} />
           {index === 0 && (
             <>
               <td rowSpan={span} className="monitor-table__count">
@@ -214,22 +198,11 @@ export function RuleRows(props: RuleRowsProps) {
   );
 }
 
-function CreateToken(props: {
-  line: TokenLine | undefined;
-  createFor: (line: TokenLine) => (() => void) | undefined;
-}) {
-  const { line, createFor } = props;
-  const onCreate = line && createFor(line);
-  if (line === undefined || onCreate === undefined) return null;
+function TokenKey() {
   return (
-    <Button
-      size="small"
-      variant="minimal"
-      icon="add"
-      text="Create a token"
-      aria-label={`Create a token for ${line.name}, from ${line.rule.label}`}
-      onClick={onCreate}
-    />
+    <span className="monitor-rule__key" title="Needs a token">
+      <Icon icon="key" size={12} />
+    </span>
   );
 }
 

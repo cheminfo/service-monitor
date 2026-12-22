@@ -4,7 +4,7 @@ import { HelpIcon } from 'react-cheminfo/ui';
 
 import type { MonitorClient } from '../apiClient.ts';
 import type { PeriodBounds } from '../requests/period.ts';
-import type { AccessResponse, AccessRuleView } from '../types.ts';
+import type { AccessResponse, AccessRule, AccessRuleView } from '../types.ts';
 
 import { RemoveRule } from './RemoveRule.tsx';
 import { RuleDialog } from './RuleDialog.tsx';
@@ -13,7 +13,9 @@ import { RulesTable } from './RulesTable.tsx';
 import { TokenDialog } from './TokenDialog.tsx';
 import type { AccessSelection } from './accessSelection.ts';
 import type { EditedRule } from './ruleDraft.ts';
-import type { TokenLine } from './ruleLines.ts';
+import { tokensOf } from './ruleLines.ts';
+
+type TokenOwner = Pick<AccessRule, 'id' | 'kind' | 'label'>;
 
 /**
  * The rules, and what their section shares with the rest of the panel.
@@ -47,9 +49,17 @@ export function RulesSection(props: RulesSectionProps) {
   const { client, access, bounds, canManage, selection, onSelect } = props;
   const { edited, onEdit, onChange } = props;
   const { rules, routes, hosts, settings } = access;
-  const [creating, setCreating] = useState<TokenLine>();
+  const [creating, setCreating] = useState<TokenOwner>();
   const [removing, setRemoving] = useState<AccessRuleView>();
   const selectedId = selection?.kind === 'rule' ? selection.id : undefined;
+  const readToken = canManage
+    ? ({ id }: AccessRuleView) =>
+        client.readToken(id).then(({ token }) => token)
+    : undefined;
+  const disable = canManage
+    ? (rule: AccessRuleView, disabled: boolean) =>
+        void client.disableRule(rule.id, disabled).then(onChange)
+    : undefined;
   const selected = rules.find((rule) => rule.id === selectedId);
   return (
     <>
@@ -70,8 +80,9 @@ export function RulesSection(props: RulesSectionProps) {
                     table lists Everyone first, then the rules by name.
                   </p>
                   <p>
-                    A token opens one line that needs it, from the addresses of
-                    its rule and within its limits.
+                    A token belongs to a rule: its holder is served as the rule
+                    says, from its addresses, on the lines that need a token
+                    too.
                   </p>
                 </>
               ),
@@ -99,17 +110,8 @@ export function RulesSection(props: RulesSectionProps) {
         now={bounds.to}
         onEdit={canManage ? onEdit : undefined}
         onCreateToken={canManage ? setCreating : undefined}
-        onReadToken={
-          canManage
-            ? ({ id }) => client.readToken(id).then(({ token }) => token)
-            : undefined
-        }
-        onDisable={
-          canManage
-            ? (rule, disabled) =>
-                void client.disableRule(rule.id, disabled).then(onChange)
-            : undefined
-        }
+        onReadToken={readToken}
+        onDisable={disable}
         onRemove={canManage ? setRemoving : undefined}
       />
       {selected !== undefined && (
@@ -129,6 +131,20 @@ export function RulesSection(props: RulesSectionProps) {
           edited={edited}
           routes={routes}
           partName={settings.partName}
+          tokens={
+            canManage
+              ? {
+                  ruleLabel: 'id' in edited ? edited.label : '',
+                  tokens: 'id' in edited ? tokensOf(edited, rules) : [],
+                  now: bounds.to,
+                  onCreate:
+                    'id' in edited ? () => setCreating(edited) : undefined,
+                  onRead: readToken,
+                  onDisable: disable,
+                  onRemove: setRemoving,
+                }
+              : undefined
+          }
           onClose={() => onEdit(undefined)}
           onSave={async (input) => {
             if ('id' in edited) await client.changeRule(edited.id, input);
@@ -139,12 +155,11 @@ export function RulesSection(props: RulesSectionProps) {
       )}
       {creating !== undefined && (
         <TokenDialog
-          ruleLabel={creating.rule.label}
-          line={{ route: creating.route, part: creating.part }}
-          name={creating.name}
+          ruleLabel={creating.label}
+          isEveryone={creating.kind === 'everyone'}
           onClose={() => setCreating(undefined)}
           onCreate={async (input) => {
-            const created = await client.addToken(creating.rule.id, input);
+            const created = await client.addToken(creating.id, input);
             onChange();
             return created;
           }}

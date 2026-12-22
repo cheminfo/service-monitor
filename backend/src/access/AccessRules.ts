@@ -14,7 +14,6 @@ import {
 import { parseAddress } from './addressRange.ts';
 import type { AccessQuestion } from './decision.ts';
 import { decisionFor } from './decision.ts';
-import { routeKey } from './guardedParts.ts';
 import type { RefusalWords } from './refusalReply.ts';
 import { RuleSet } from './ruleSet.ts';
 
@@ -72,8 +71,8 @@ export class AccessRules {
    * @param partName - what the parts are, such as `algorithm`; what is kept when absent
    */
   declareRoutes(routes: Iterable<GuardedRoute>, partName?: string): void {
-    for (const { route, part, needsToken } of routes) {
-      this.#statements.declareRoute.run(route, part ?? '', needsToken ? 1 : 0);
+    for (const { route, part } of routes) {
+      this.#statements.declareRoute.run(route, part ?? '');
     }
     if (partName !== undefined) this.#statements.declarePartName.run(partName);
     this.#forget();
@@ -219,12 +218,7 @@ export class AccessRules {
     if (known !== undefined && now - known.readAt < this.#refreshMs) {
       return known.set;
     }
-    const tokenParts = new Set<string>();
-    for (const { route, part, needsToken } of this.routes()) {
-      if (needsToken) tokenParts.add(routeKey(route, part));
-    }
     const set = new RuleSet({
-      tokenParts,
       rules: this.rules.list(),
       tokens: this.rules.byTokenHash(),
       hosts: this.hosts.list(),

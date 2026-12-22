@@ -56,6 +56,7 @@ export const EVERYONE: AccessRuleView = {
         { requests: 5, windowMs: 5 * MINUTE },
         { requests: 20, windowMs: DAY },
       ],
+      needsToken: false,
     },
   ],
   limitScope: 'address',
@@ -74,8 +75,14 @@ export const LAB: AccessRuleView = {
   addresses: ['192.0.2.0/24', 'lab.example.org'],
   hint: null,
   routes: [
-    { route: null, part: null, policy: 'allow', limits: [] },
-    { route: PROTON, part: null, policy: 'block', limits: [] },
+    { route: null, part: null, policy: 'allow', limits: [], needsToken: false },
+    {
+      route: PROTON,
+      part: null,
+      policy: 'block',
+      limits: [],
+      needsToken: null,
+    },
   ],
   limitScope: 'address',
   counts: {
@@ -104,6 +111,7 @@ export const ACME: AccessRuleView = {
       part: null,
       policy: 'limit',
       limits: [{ requests: 100, windowMs: HOUR }],
+      needsToken: null,
     },
   ],
   limitScope: 'rule',
@@ -122,7 +130,7 @@ export const ACME: AccessRuleView = {
 };
 
 /**
- * A token of the laboratory, for the algorithm closed to the others.
+ * A token of the laboratory, which the rule's lines judge.
  */
 export const NIGHTLY: AccessRuleView = {
   ...WRITTEN,
@@ -133,7 +141,7 @@ export const NIGHTLY: AccessRuleView = {
   addresses: LAB.addresses,
   hint: 'abcd',
   isTokenKept: true,
-  routes: [{ route: CARBON, part: 'nn', policy: 'allow', limits: [] }],
+  routes: [],
   limitScope: 'address',
   counts: { ...NONE, requests: 7, addresses: 1, lastAt: NOW - HOUR },
   usage: [],
@@ -153,8 +161,8 @@ export const ACCESS: AccessResponse = {
     changedBy: null,
   },
   routes: [
-    { route: CARBON, part: null, needsToken: false },
-    { route: PROTON, part: null, needsToken: false },
+    { route: CARBON, part: null },
+    { route: PROTON, part: null },
   ],
   rules: [ACME, LAB, EVERYONE],
   hosts: [
@@ -168,16 +176,33 @@ export const ACCESS: AccessResponse = {
 };
 
 /**
- * The same, the route of carbon having two algorithms, one for tokens.
+ * The line of `carbon nn` that serves only the holders of a token.
+ */
+export const NN_TOKEN = {
+  route: CARBON,
+  part: 'nn',
+  policy: null,
+  limits: [],
+  needsToken: true,
+} as const;
+
+/**
+ * The same, the route of carbon having two algorithms, one needing a token
+ * from the laboratory and from everyone.
  */
 export const WITH_PARTS: AccessResponse = {
   ...ACCESS,
   settings: { ...ACCESS.settings, partName: 'algorithm' },
   routes: [
-    { route: CARBON, part: null, needsToken: false },
-    { route: CARBON, part: 'hose', needsToken: false },
-    { route: CARBON, part: 'nn', needsToken: true },
-    { route: PROTON, part: null, needsToken: false },
+    { route: CARBON, part: null },
+    { route: CARBON, part: 'hose' },
+    { route: CARBON, part: 'nn' },
+    { route: PROTON, part: null },
+  ],
+  rules: [
+    ACME,
+    { ...LAB, routes: [...LAB.routes, { ...NN_TOKEN, limits: [] }] },
+    { ...EVERYONE, routes: [...EVERYONE.routes, { ...NN_TOKEN, limits: [] }] },
   ],
 };
 
@@ -196,20 +221,10 @@ export const WITH_TOKENS: AccessResponse = {
       addresses: [],
       hint: 'efgh',
       isTokenKept: false,
-      routes: [
-        {
-          route: CARBON,
-          part: 'nn',
-          policy: 'limit',
-          limits: [{ requests: 20, windowMs: DAY }],
-        },
-      ],
       expiresAt: NOW + DAY,
       disabled: true,
       counts: NONE,
     },
-    ACME,
-    LAB,
-    EVERYONE,
+    ...WITH_PARTS.rules,
   ],
 };

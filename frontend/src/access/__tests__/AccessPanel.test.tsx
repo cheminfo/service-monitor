@@ -12,7 +12,7 @@ import {
 import { BASE_PATH, NOW } from '../../__tests__/fixtures.ts';
 import type { AccessRuleView } from '../../types.ts';
 
-import { CARBON, EVERYONE, PROTON, WITH_PARTS } from './accessFixtures.ts';
+import { EVERYONE, PROTON, WITH_PARTS } from './accessFixtures.ts';
 import { openPanel } from './openPanel.tsx';
 
 const DAY = 24 * 3_600_000;
@@ -99,50 +99,40 @@ test('a rule is listed with who it names, and a row for each route it limits', a
   );
 });
 
-test('a rule that covers a route says which algorithm it leaves closed', async () => {
+test('a line that needs a token carries a key, and shows what decides there', async () => {
   const { host } = await openPanel({ access: WITH_PARTS });
-  const places: string[][] = [];
-  for (const row of host.querySelectorAll('[data-testid="monitor-rule"] tr')) {
-    const cells = textsOf(row, 'td:not([rowspan])');
-    places.push(cells.slice(0, 3));
-  }
 
   expect(textsOf(host, '.monitor-rules th').slice(0, 3)).toStrictEqual([
     'Who',
     'Route',
     'Algorithm',
   ]);
-  expect(places).toStrictEqual([
-    ['carbon', 'nn', 'Needs a tokenCreate a token'],
-    ['Everything else', 'any', '·'],
-    ['proton', 'any', '·'],
-    ['carbon', 'nn', 'Needs a tokenCreate a token'],
-    ['proton', 'any', 'Refused'],
-    ['Everything else', 'any', 'Unlimited'],
+  expect(placesOf(host)).toStrictEqual([
+    ['carbon', 'nn', '·', true],
+    ['Everything else', 'any', '·', false],
+    ['proton', 'any', '·', false],
+    ['carbon', 'nn', 'Unlimited', true],
+    ['proton', 'any', 'Refused', false],
+    ['Everything else', 'any', 'Unlimited', false],
   ]);
 });
 
-test('a line that refuses an algorithm needing a token says that it needs one', async () => {
+test('a line that refuses has no key, a token would not open it', async () => {
+  const line = { part: null, limits: [] };
   const closed: AccessRuleView = {
     ...EVERYONE,
     routes: [
-      ...EVERYONE.routes,
-      { route: CARBON, part: 'nn', policy: 'block', limits: [] },
-      { route: PROTON, part: null, policy: 'block', limits: [] },
+      { ...line, route: null, policy: 'allow', needsToken: true },
+      { ...line, route: PROTON, policy: 'block', needsToken: null },
     ],
   };
   const { host } = await openPanel({
     access: { ...WITH_PARTS, rules: [closed] },
   });
-  const places: string[][] = [];
-  for (const row of host.querySelectorAll('[data-testid="monitor-rule"] tr')) {
-    places.push(textsOf(row, 'td:not([rowspan])').slice(0, 3));
-  }
 
-  expect(places).toStrictEqual([
-    ['carbon', 'nn', 'Needs a tokenCreate a token'],
-    ['proton', 'any', 'Refused'],
-    ['Everything else', 'any', '·'],
+  expect(placesOf(host)).toStrictEqual([
+    ['proton', 'any', 'Refused', false],
+    ['Everything else', 'any', 'Unlimited', true],
   ]);
 });
 
@@ -237,3 +227,18 @@ test('a reader who may not change the rules sees them without the controls', asy
     textsOf(host, '[data-testid="monitor-refusal-message"]'),
   ).toStrictEqual(['Ask its operator.']);
 });
+
+/**
+ * The lines of the rules: route, part, first cell of what it allows, and
+ * whether a key says it needs a token.
+ * @param host - the panel
+ * @returns them, rule after rule
+ */
+function placesOf(host: HTMLElement) {
+  const places: Array<[...string[], boolean]> = [];
+  for (const row of host.querySelectorAll('[data-testid="monitor-rule"] tr')) {
+    const cells = textsOf(row, 'td:not([rowspan])').slice(0, 3);
+    places.push([...cells, row.querySelector('.monitor-rule__key') !== null]);
+  }
+  return places;
+}

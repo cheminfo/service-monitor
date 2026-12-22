@@ -13,13 +13,13 @@ import type { AccessRuleView } from '../types.ts';
 import { TokenCell } from './TokenCell.tsx';
 
 /**
- * The tokens of a line of a rule, and what may be done with them.
+ * The tokens of a rule, and what may be done with them.
  */
-export interface RuleTokensProps {
+export interface TokenListProps {
   /**
-   * What the line is called: `carbon nn`.
+   * Whose rule it is.
    */
-  name: string;
+  ruleLabel: string;
   tokens: readonly AccessRuleView[];
   /**
    * The current instant, in unix milliseconds, to mark the tokens that ended.
@@ -27,10 +27,11 @@ export interface RuleTokensProps {
   now: number;
   /**
    * Chart the requests of a token.
+   * @default undefined — a token's name is not a link
    */
-  onSelect: (id: number) => void;
+  onSelect?: (id: number) => void;
   /**
-   * Start a token for the line.
+   * Start a token for the rule.
    * @default undefined — none can be created
    */
   onCreate?: () => void;
@@ -51,19 +52,24 @@ export interface RuleTokensProps {
 }
 
 /**
- * How many tokens open a line, and a click that lists them: their name, their
+ * How many tokens a rule has, and a click that lists them: their name, their
  * last characters, when they end, and how often they were used.
- * @param props - See {@link RuleTokensProps}.
- * @returns The line, under whose rule it is.
+ * @param props - See {@link TokenListProps}.
+ * @returns The line, under the rule's name.
  */
-export function RuleTokens(props: RuleTokensProps) {
-  const { name, tokens } = props;
+export function RuleTokens(props: TokenListProps) {
+  const { ruleLabel, tokens } = props;
   const count = tokens.length;
   return (
     <div className="monitor-rule__line">
       <PopoverNext
         placement="bottom-start"
-        content={<TokenList {...props} />}
+        content={
+          <div className="monitor-tokens__body">
+            <h4 className="monitor-form__label">The tokens of {ruleLabel}</h4>
+            <TokenList {...props} />
+          </div>
+        }
         popoverClassName="monitor-tokens"
       >
         <button
@@ -71,20 +77,24 @@ export function RuleTokens(props: RuleTokensProps) {
           className="monitor-link monitor-nowrap"
           data-testid="monitor-rule-tokens"
         >
-          <Icon icon="key" size={12} /> {name}:{' '}
-          {count === 0 ? 'no token' : `${count} token${count > 1 ? 's' : ''}`}
+          <Icon icon="key" size={12} />{' '}
+          {count === 0 ? 'No token' : `${count} token${count > 1 ? 's' : ''}`}
         </button>
       </PopoverNext>
     </div>
   );
 }
 
-function TokenList(props: RuleTokensProps) {
-  const { name, tokens, now, onSelect, onRead } = props;
+/**
+ * The tokens of a rule, a row each, and a button that creates another one.
+ * @param props - See {@link TokenListProps}.
+ * @returns The list.
+ */
+export function TokenList(props: TokenListProps) {
+  const { ruleLabel, tokens, now, onSelect, onRead } = props;
   const { onCreate, onDisable, onRemove } = props;
   return (
-    <div className="monitor-tokens__body">
-      <h4 className="monitor-form__label">The tokens that open {name}</h4>
+    <>
       {tokens.length === 0 ? (
         <p className="monitor-note">None yet.</p>
       ) : (
@@ -120,17 +130,18 @@ function TokenList(props: RuleTokensProps) {
           variant="minimal"
           icon="add"
           text="Create a token"
+          aria-label={`Create a token for ${ruleLabel}`}
           className={Classes.POPOVER_DISMISS}
           onClick={onCreate}
         />
       )}
-    </div>
+    </>
   );
 }
 
 function TokenRow(
   props: Pick<
-    RuleTokensProps,
+    TokenListProps,
     'now' | 'onSelect' | 'onRead' | 'onDisable' | 'onRemove'
   > & {
     token: AccessRuleView;
@@ -142,14 +153,18 @@ function TokenRow(
   return (
     <tr className={disabled || hasEnded ? 'monitor-faint' : undefined}>
       <td>
-        <button
-          type="button"
-          className={`monitor-link ${Classes.POPOVER_DISMISS}`}
-          title="Chart its requests"
-          onClick={() => onSelect(id)}
-        >
-          {label}
-        </button>
+        {onSelect === undefined ? (
+          label
+        ) : (
+          <button
+            type="button"
+            className={`monitor-link ${Classes.POPOVER_DISMISS}`}
+            title="Chart its requests"
+            onClick={() => onSelect(id)}
+          >
+            {label}
+          </button>
+        )}
       </td>
       <td className="monitor-nowrap">
         <TokenCell token={token} onRead={onRead} />

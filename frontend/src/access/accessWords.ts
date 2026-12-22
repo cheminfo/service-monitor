@@ -4,7 +4,6 @@ import { spellInterval } from '../jobs/jobWords.ts';
 import type {
   AccessPolicy,
   AccessRuleView,
-  GuardedRoute,
   LimitUsage,
   RefusalReason,
   RequestAccess,
@@ -24,7 +23,7 @@ export const POLICY_TAGS: Readonly<
 };
 
 /**
- * How the tag of a part closed to whoever has no token says it.
+ * How the tag of a line closed to whoever has no token says it.
  */
 export const NEEDS_TOKEN = { text: 'Needs a token', intent: 'none' } as const;
 
@@ -43,6 +42,7 @@ const REFUSALS: Readonly<Record<RefusalReason, string>> = {
   blocked: 'Address refused',
   unlisted: 'Everyone refused',
   limit: 'Over its limit',
+  tokenNeeded: 'Token needed',
   tokenRefused: 'Token refused',
 };
 
@@ -91,8 +91,8 @@ export function usedOf(
   windowMs: number,
 ): number {
   const named = new Set<string | null>();
-  for (const { route, part } of rule.routes) {
-    if (part === null) named.add(route);
+  for (const { route, part, policy } of rule.routes) {
+    if (part === null && policy !== null) named.add(route);
   }
   let most = 0;
   for (const { route, part, windowMs: counted, used } of rule.usage) {
@@ -105,44 +105,36 @@ export function usedOf(
 }
 
 /**
- * The parts a rule seems to open and does not, since they need a token: it
- * covers their route, without naming them.
- * @param rule - the rule
- * @param guarded - the routes the rules guard, and their parts
- * @returns them; none for the rule of a token
- */
-export function closedParts(
-  rule: Pick<AccessRuleView, 'kind' | 'routes'>,
-  guarded: readonly GuardedRoute[],
-): GuardedRoute[] {
-  const closed: GuardedRoute[] = [];
-  if (rule.kind === 'token') return closed;
-  for (const one of guarded) {
-    if (!one.needsToken) continue;
-    const said = saidOf(rule, one);
-    if (said?.part === null && said.policy !== 'block') closed.push(one);
-  }
-  return closed;
-}
-
-/**
- * What a rule says of a route or of a part of it: its line for the part, else
- * for the route, else for everything else.
+ * What a rule says of a route or of a part of it.
+ *
+ * - The policy and the limits come from its line for the part, else for the
+ *   route, else for everything else: the first of them that has a policy.
+ * - Whether a token is needed comes from the first of them that says it.
  * @param rule - the rule
  * @param place - the route and the part
- * @returns the line; undefined when the rule does not cover it
+ * @returns the line that gives the policy, undefined when none covers it, and whether a token is needed
  */
-export function saidOf(
+export function resolvedOf(
   rule: Pick<AccessRuleView, 'routes'>,
   place: Pick<RouteRule, 'route' | 'part'>,
-): RouteRule | undefined {
-  let said: RouteRule | undefined;
-  // The rule holds its lines the widest first.
+): { said: RouteRule | undefined; needsToken: boolean } {
+  let ofPart: RouteRule | undefined;
+  let ofRoute: RouteRule | undefined;
+  let ofOthers: RouteRule | undefined;
   for (const line of rule.routes) {
-    if (line.route !== null && line.route !== place.route) continue;
-    if (line.part === null || line.part === place.part) said = line;
+    if (line.route === null) ofOthers = line;
+    else if (line.route !== place.route) continue;
+    else if (line.part === null) ofRoute = line;
+    else if (place.part !== null && line.part === place.part) ofPart = line;
   }
-  return said;
+  let said: RouteRule | undefined;
+  let needsToken: boolean | null = null;
+  for (const line of [ofPart, ofRoute, ofOthers]) {
+    if (line === undefined) continue;
+    if (said === undefined && line.policy !== null) said = line;
+    needsToken ??= line.needsToken;
+  }
+  return { said, needsToken: needsToken ?? false };
 }
 
 /**

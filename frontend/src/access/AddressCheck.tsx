@@ -135,12 +135,12 @@ function Decisions(props: {
 }
 
 /**
- * How a decision is said: a part that needs a token is closed, not refused.
+ * How a decision is said: a line that needs a token is closed to whoever has
+ * none, not refused.
  * @param decision - the decision
  * @returns the words and the colour of its tag
  */
 function tagOf(decision: AccessDecision) {
-  const { verdict, needsToken, namedPart } = decision;
-  const isClosed = needsToken && verdict === 'block' && namedPart === null;
-  return isClosed ? NEEDS_TOKEN : POLICY_TAGS[verdict];
+  const { verdict, refusal } = decision;
+  return refusal === 'tokenNeeded' ? NEEDS_TOKEN : POLICY_TAGS[verdict];
 }

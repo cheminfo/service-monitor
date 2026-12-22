@@ -19,6 +19,7 @@ import {
   from,
   on,
   serve,
+  withToken,
 } from './guardedServer.ts';
 
 const DAY = 24 * 60 * 60_000;
@@ -31,13 +32,16 @@ test('the routes create, show, disable and remove the tokens of a rule', async (
     store,
     'Lab',
     ['203.0.113.0/24'],
-    [on(null, 'allow'), on(ITEMS, [{ requests: 10, windowMs: DAY }])],
+    [
+      on(null, 'allow'),
+      on(ITEMS, [{ requests: 10, windowMs: DAY }]),
+      withToken({ route: ITEMS, part: 'full' }),
+    ],
   );
-  const bots = addRule(store, 'Bots', ['198.51.100.0/24'], 'block');
   const fastify = await serve(store, { parts: FULL });
   const create = (payload: object, id = lab.id) =>
     fastify.inject({ method: 'POST', url: `${RULES}/${id}/tokens`, payload });
-  const created = await create({ label: 'Alice', route: ITEMS, part: 'full' });
+  const created = await create({ label: 'Alice' });
   const { token, ...rule } = created.json<CreatedAccessToken>();
 
   expect(created.statusCode).toBe(201);
@@ -51,15 +55,14 @@ test('the routes create, show, disable and remove the tokens of a rule', async (
     expiresAt: null,
     disabled: false,
     changedBy: 'alice',
-    routes: [{ route: ITEMS, part: 'full', policy: 'limit' }],
+    addresses: ['203.0.113.0/24'],
+    routes: [],
   });
 
   const refusals: Array<[number, string]> = [];
   for (const [payload, id] of [
-    [{ label: ' ', route: ITEMS, part: 'full' }, lab.id],
-    [{ label: 'Bob', route: ITEMS, part: 'quick' }, lab.id],
-    [{ label: 'Bob', route: ITEMS, part: 'full' }, bots.id],
-    [{ label: 'Bob', route: ITEMS, part: 'full' }, rule.id],
+    [{ label: ' ' }, lab.id],
+    [{ label: 'Bob' }, rule.id],
   ] as const) {
     // eslint-disable-next-line no-await-in-loop -- one request after the other
     const refused = await create(payload, id);
@@ -68,11 +71,6 @@ test('the routes create, show, disable and remove the tokens of a rule', async (
 
   expect(refusals).toStrictEqual([
     [400, 'A token needs a name saying whose it is.'],
-    [409, '/api/items/:id with quick does not need a token.'],
-    [
-      409,
-      '"Bots" allows nothing else on /api/items/:id, so a token would open nothing: say what it allows there first.',
-    ],
     [404, `No rule that can have a token has the id ${rule.id}.`],
   ]);
 
@@ -88,9 +86,9 @@ test('the routes create, show, disable and remove the tokens of a rule', async (
 
   expect(answer.body).not.toContain(token);
   expect(access.routes).toStrictEqual([
-    { route: '/api/heavy', part: null, needsToken: false },
-    { route: ITEMS, part: null, needsToken: false },
-    { route: ITEMS, part: 'full', needsToken: true },
+    { route: '/api/heavy', part: null },
+    { route: ITEMS, part: null },
+    { route: ITEMS, part: 'full' },
   ]);
   expect(access.rules.find(({ id }) => id === rule.id)).toMatchObject({
     label: 'Alice',
@@ -131,13 +129,17 @@ test('the routes create, show, disable and remove the tokens of a rule', async (
   // Its tokens went with it.
   expect(store.access.rules.list().map(({ label }) => label)).toStrictEqual([
     'Everyone',
-    'Bots',
   ]);
 });
 
 test('the status route tells a client what its address and its token may do', async () => {
   const store = await openStore();
-  const lab = addRule(store, 'Lab', ['203.0.113.0/24'], 'allow');
+  const lab = addRule(
+    store,
+    'Lab',
+    ['203.0.113.0/24'],
+    [on(null, 'allow'), withToken({ route: ITEMS, part: 'full' })],
+  );
   const guarded = await serve(store, { parts: FULL });
   const { token } = await addToken(store, 'Alice', lab, {
     expiresAt: Date.now() + DAY,
@@ -184,15 +186,10 @@ test('the status route tells a client what its address and its token may do', as
     [ITEMS, 'full', 'block', false],
   ]);
 
-  const withToken = await ask('203.0.113.5', bearer(token));
+  const holding = await ask('203.0.113.5', bearer(token));
 
-  expect(withToken.token).toMatchObject({
-    isAccepted: true,
-    problem: null,
-    route: ITEMS,
-    part: 'full',
-  });
-  expect(withToken.routes[2]).toMatchObject({
+  expect(holding.token).toMatchObject({ isAccepted: true, problem: null });
+  expect(holding.routes[2]).toMatchObject({
     verdict: 'allow',
     byToken: true,
   });

@@ -16,10 +16,13 @@ export type RequestAccess = 'allowed' | 'blocked' | 'limited';
  * - `unlisted`: no rule names its address, and the route refuses everyone
  *   else.
  * - `limit`: its token or its address went past a limit.
- * - `tokenRefused`: its token is not known, has ended, or is for other
- *   addresses or routes.
+ * - `tokenNeeded`: it sent no token, and the line that decides serves only
+ *   the holders of one.
+ * - `tokenRefused`: its token is not known, has ended, is disabled, or is for
+ *   other addresses.
  */
-export type RefusalReason = 'blocked' | 'unlisted' | 'limit' | 'tokenRefused';
+export type RefusalReason =
+  'blocked' | 'unlisted' | 'limit' | 'tokenNeeded' | 'tokenRefused';
 
 /**
  * One request the service answered.

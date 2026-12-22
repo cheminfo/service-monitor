@@ -3,8 +3,8 @@ import { expect, test } from 'vitest';
 import type { RouteRule } from '../../types.ts';
 import {
   accessWords,
-  closedParts,
   refusalWords,
+  resolvedOf,
   statusIntent,
   usageWords,
   usedOf,
@@ -17,6 +17,7 @@ const DAY = 24 * HOUR;
 test('refusals and the use of limits read as words', () => {
   expect(refusalWords('unlisted')).toBe('Everyone refused');
   expect(refusalWords('tokenRefused')).toBe('Token refused');
+  expect(refusalWords('tokenNeeded')).toBe('Token needed');
   expect(refusalWords('other')).toBe('other');
   expect(accessWords('limited')).toBe('Over its limit');
   expect(accessWords('other')).toBe('other');
@@ -30,7 +31,12 @@ test('refusals and the use of limits read as words', () => {
 });
 
 test('a row shows its most used route; the row of the others leaves out the named ones', () => {
-  const limited = { part: null, policy: 'limit', limits: [] } as const;
+  const limited = {
+    part: null,
+    policy: 'limit',
+    limits: [],
+    needsToken: null,
+  } as const;
   const others: RouteRule = { ...limited, route: null, limits: [] };
   const proton: RouteRule = { ...limited, route: '/proton', limits: [] };
   const full: RouteRule = { ...proton, part: 'full' };
@@ -51,33 +57,43 @@ test('a row shows its most used route; the row of the others leaves out the name
   expect(usedOf(rule, proton, DAY)).toBe(0);
 });
 
-test('a rule that covers a route leaves closed the parts that need a token', () => {
-  const nn = { route: '/carbon', part: 'nn', needsToken: true };
-  const guarded = [{ ...nn, part: null, needsToken: false }, nn];
-  const line = {
+test('a line takes its policy and its token from the lines above it when it says nothing', () => {
+  const every: RouteRule = {
     route: null,
     part: null,
     policy: 'allow',
     limits: [],
-  } as const;
-  const closedBy = (
-    kind: 'everyone' | 'token',
-    ...routes: Array<Omit<RouteRule, 'limits'>>
-  ) => {
-    const rules = routes.map((one) => ({ ...one, limits: [] }));
-    return closedParts({ kind, routes: rules }, guarded);
+    needsToken: false,
   };
+  const carbon: RouteRule = {
+    ...every,
+    route: '/carbon',
+    policy: 'block',
+    needsToken: true,
+  };
+  const nn: RouteRule = {
+    ...carbon,
+    part: 'nn',
+    policy: null,
+    needsToken: null,
+  };
+  const rule = { routes: [every, carbon, nn] };
 
-  expect(closedBy('everyone', line)).toStrictEqual([nn]);
-  expect(closedBy('everyone', { ...line, route: '/carbon' })).toStrictEqual([
-    nn,
-  ]);
-  expect(closedBy('token', line)).toStrictEqual([]);
-  expect(closedBy('everyone', { ...line, route: '/proton' })).toStrictEqual([]);
-  expect(closedBy('everyone', { ...line, policy: 'block' })).toStrictEqual([]);
+  expect(resolvedOf(rule, { route: '/carbon', part: 'nn' })).toStrictEqual({
+    said: carbon,
+    needsToken: true,
+  });
+  expect(resolvedOf(rule, { route: '/carbon', part: 'hose' })).toStrictEqual({
+    said: carbon,
+    needsToken: true,
+  });
+  expect(resolvedOf(rule, { route: '/proton', part: null })).toStrictEqual({
+    said: every,
+    needsToken: false,
+  });
   expect(
-    closedBy('everyone', line, { ...line, route: '/carbon', part: 'nn' }),
-  ).toStrictEqual([]);
+    resolvedOf({ routes: [nn] }, { route: '/carbon', part: 'nn' }),
+  ).toStrictEqual({ said: undefined, needsToken: false });
 });
 
 test('routes are named without the path they share', () => {

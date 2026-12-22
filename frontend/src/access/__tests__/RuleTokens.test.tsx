@@ -13,15 +13,14 @@ import { NOW } from '../../__tests__/fixtures.ts';
 
 import {
   ACCESS,
-  CARBON,
   EVERYONE,
   LAB,
+  WITH_PARTS,
   WITH_TOKENS,
 } from './accessFixtures.ts';
 import { openPanel } from './openPanel.tsx';
 
 const DAY = 24 * 3_600_000;
-const EVERYONE_LINE = { route: null, part: null };
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -35,13 +34,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test('the tokens of a line are listed under their rule, and changed there', async () => {
+test('the tokens of a rule are listed under its name, and changed there', async () => {
   const { host, asked, changed } = await openPanel({ access: WITH_TOKENS });
 
   expect(textsOf(host, '[data-testid="monitor-rule"]')).toHaveLength(3);
   expect(textsOf(host, '[data-testid="monitor-rule-tokens"]')).toStrictEqual([
-    ' carbon nn: 1 token',
-    ' carbon nn: 1 token',
+    ' 1 token',
+    ' 1 token',
   ]);
 
   const [, ofLab] = host.querySelectorAll(
@@ -50,6 +49,9 @@ test('the tokens of a line are listed under their rule, and changed there', asyn
   click(ofLab);
   await advance();
 
+  expect(textsOf(document, '.monitor-tokens h4')).toStrictEqual([
+    'The tokens of Lab',
+  ]);
   expect(textsOf(document, '.monitor-tokens td')).toStrictEqual([
     'Nightly',
     '…abcdCopy',
@@ -129,16 +131,18 @@ test('a token is copied again from the list, and shown when the clipboard refuse
   ).toBe(true);
 });
 
-test('a token is created for a line with a name and an end, then shown', async () => {
+test('a token is created for a rule with a name and an end, then shown', async () => {
   const { host, changed } = await openPanel({ access: WITH_TOKENS });
-
-  click(
-    host.querySelector('[aria-label="Create a token for carbon nn, from Lab"]'),
+  const [, ofLab] = host.querySelectorAll(
+    '[data-testid="monitor-rule-tokens"]',
   );
+  click(ofLab);
+  await advance();
+  click(document.querySelector('[aria-label="Create a token for Lab"]'));
   await advance();
 
   expect(textsOf(document, '.bp6-dialog-header')).toStrictEqual([
-    'A token for carbon nn',
+    'A token for Lab',
   ]);
 
   typeInto(document.querySelector('#token-label'), 'Course');
@@ -150,12 +154,7 @@ test('a token is created for a line with a name and an end, then shown', async (
     {
       method: 'POST',
       route: '/access/rules/3/tokens',
-      body: {
-        route: CARBON,
-        part: 'nn',
-        label: 'Course',
-        expiresAt: NOW + 7 * DAY,
-      },
+      body: { label: 'Course', expiresAt: NOW + 7 * DAY },
     },
   ]);
   expect(
@@ -171,28 +170,12 @@ test('a token is created for a line with a name and an end, then shown', async (
   ).toBeNull();
 });
 
-test('a token is offered only where its rule allows something', async () => {
-  const creators = async (access: typeof WITH_TOKENS) => {
-    const { host } = await openPanel({ access });
-    const names: Array<string | null> = [];
-    for (const button of host.querySelectorAll('button')) {
-      if (!button.textContent.includes('Create a token')) continue;
-      names.push(button.getAttribute('aria-label'));
-    }
-    return names;
-  };
-  const closed = {
-    ...EVERYONE,
-    routes: [{ ...EVERYONE_LINE, policy: 'block' as const, limits: [] }],
-  };
-
-  await expect(creators(WITH_TOKENS)).resolves.toStrictEqual([
-    'Create a token for carbon nn, from Everyone',
-    'Create a token for carbon nn, from Lab',
+test('a rule offers tokens when it has some, or a line of it needs one', async () => {
+  await expect(offered(ACCESS)).resolves.toStrictEqual([]);
+  await expect(offered(WITH_PARTS)).resolves.toStrictEqual([
+    ' No token',
+    ' No token',
   ]);
-  await expect(
-    creators({ ...WITH_TOKENS, rules: [LAB, closed] }),
-  ).resolves.toStrictEqual(['Create a token for carbon nn, from Lab']);
 });
 
 test('a disabled rule is greyed, and its switch enables it', async () => {
@@ -215,7 +198,7 @@ test('a disabled rule is greyed, and its switch enables it', async () => {
   ]);
 });
 
-test('a reader who may not change the rules sees the tokens of a line, not the buttons', async () => {
+test('a reader who may not change the rules sees the tokens of a rule, not the buttons', async () => {
   const { host } = await openPanel({ access: WITH_TOKENS, canManage: false });
 
   expect(textsOf(host, '[data-testid="monitor-rule-tokens"]')).toHaveLength(2);
@@ -230,3 +213,13 @@ test('a reader who may not change the rules sees the tokens of a line, not the b
 
   expect(textsOf(document, '.monitor-tokens td')[1]).toBe('…abcd');
 });
+
+/**
+ * What the rules of a panel say of their tokens, under their names.
+ * @param access - what the panel shows
+ * @returns the words, rule after rule
+ */
+async function offered(access: typeof WITH_TOKENS) {
+  const { host } = await openPanel({ access });
+  return textsOf(host, '[data-testid="monitor-rule-tokens"]');
+}

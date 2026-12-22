@@ -35,13 +35,13 @@ export const RULE_BODY = {
       maxItems: 200,
       items: {
         type: 'object',
-        required: ['route', 'policy'],
+        required: ['route'],
         properties: {
           route: { type: ['string', 'null'], maxLength: 300 },
           part: { type: ['string', 'null'], maxLength: 100 },
-          policy: { enum: ['allow', 'limit', 'block'] },
+          policy: { enum: ['allow', 'limit', 'block', null] },
           limits: LIMITS,
-          tokenOnly: { type: 'boolean' },
+          needsToken: { type: ['boolean', 'null'] },
         },
       },
     },
@@ -53,11 +53,9 @@ export const RULE_BODY = {
 
 export const TOKEN_BODY = {
   type: 'object',
-  required: ['label', 'route', 'part'],
+  required: ['label'],
   properties: {
     label: { type: 'string', maxLength: 200 },
-    route: { type: 'string', maxLength: 300 },
-    part: { type: 'string', maxLength: 100 },
     expiresAt: { type: ['integer', 'null'] },
   },
 } as const;

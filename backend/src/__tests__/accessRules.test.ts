@@ -39,15 +39,11 @@ test('a rule is checked before it is written', () => {
   expect(problem({ label: ' ' })).toBe(
     'A rule of addresses needs a label saying whose it is.',
   );
-  expect(checkToken({ label: ' ', route: '/a', part: 'full' })).toBe(
+  expect(checkToken({ label: ' ' })).toBe(
     'A token needs a name saying whose it is.',
   );
-  expect(
-    checkToken({ label: ' Alice ', route: '/a', part: 'full' }),
-  ).toStrictEqual({
+  expect(checkToken({ label: ' Alice ' })).toStrictEqual({
     label: 'Alice',
-    route: '/a',
-    part: 'full',
     expiresAt: null,
   });
   expect(problem({ routes: [on('/a', 'allow'), on('/a', 'block')] })).toBe(
@@ -99,8 +95,15 @@ test('a rule is settled: addresses once, limits and routes in order', () => {
           { requests: 5, windowMs: 5 * MINUTE },
           { requests: 20, windowMs: DAY },
         ],
+        needsToken: false,
       },
-      { route: '/b', part: null, policy: 'block', limits: [] },
+      {
+        route: '/b',
+        part: null,
+        policy: 'block',
+        limits: [],
+        needsToken: null,
+      },
     ],
     limitScope: 'address',
     note: '',
