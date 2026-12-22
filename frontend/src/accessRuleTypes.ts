@@ -46,12 +46,18 @@ export interface RouteRule {
    * parts together but for those the rule names.
    */
   limits: RateLimit[];
+  /**
+   * Whether the line is for token holders only, on a part that needs a token.
+   * Each token is counted alone.
+   * @default false — it opens the part without a token
+   */
+  tokenOnly?: boolean;
 }
 
 /**
  * Whose requests a rule names.
  *
- * - `token`: those carrying its token.
+ * - `token`: those carrying its token, on the line of the rule it opens.
  * - `addresses`: those of its addresses.
  * - `everyone`: all the others. There is one, and it is never removed.
  */
@@ -65,6 +71,10 @@ export type RateLimitScope = 'address' | 'rule';
 
 /**
  * Who, on which routes, and how many requests.
+ *
+ * A token opens one line of a rule, a part of a route that needs a token:
+ * its addresses, its routes and its way of counting are those of its rule,
+ * read again at every request.
  */
 export interface AccessRule {
   id: number;
@@ -74,18 +84,34 @@ export interface AccessRule {
    */
   label: string;
   /**
+   * The rule a token belongs to; null for the other rules.
+   */
+  parentId: number | null;
+  /**
+   * Whether the rule is skipped, as if it were removed: its addresses follow
+   * the next rule naming them, and its tokens are refused. Everyone's never
+   * is.
+   */
+  disabled: boolean;
+  /**
    * The addresses it names: ranges, `192.0.2.0/24` or `2001:db8::/32`, and
    * host names, `lab.example.org`. Empty for any address.
    */
   addresses: string[];
   /**
    * The last characters of its token, to tell it from the others; null for a
-   * rule without one. The token itself is never kept, only its hash.
+   * rule without one.
    */
   hint: string | null;
   /**
-   * What it allows, route by route; the one for every other route first. A
-   * request on a route it does not cover is judged by the next rule.
+   * Whether its token can be read again: false for a token created before
+   * tokens were kept, and for a rule without one.
+   */
+  isTokenKept: boolean;
+  /**
+   * What it allows, route by route; the one for every other route first, which
+   * refuses them unless an operator wrote otherwise. A token's is the line it
+   * opens, with what its rule allows there.
    */
   routes: RouteRule[];
   limitScope: RateLimitScope;
@@ -106,21 +132,49 @@ export interface AccessRule {
 }
 
 /**
- * A rule with the token just created for it: the only time it is answered.
+ * A token itself, for an operator who may create one.
  */
-export interface CreatedAccessRule extends AccessRule {
+export interface AccessToken {
   /**
    * The token, sent as `Authorization: Bearer <token>`.
-   * @default undefined — the rule has none
    */
-  token?: string;
+  token: string;
 }
 
 /**
- * A rule as written by an operator.
+ * A token just created, with its rule.
+ */
+export interface CreatedAccessToken extends AccessRule, AccessToken {}
+
+/**
+ * A token as written by an operator, for a line of a rule.
+ */
+export interface AccessTokenInput {
+  /**
+   * Whose token it is.
+   */
+  label: string;
+  /**
+   * The route of the line, as declared.
+   */
+  route: string;
+  /**
+   * The part of the route, one that needs a token.
+   */
+  part: string;
+  /**
+   * When it ends, in unix milliseconds.
+   * @default null — it never does
+   */
+  expiresAt?: number | null;
+}
+
+/**
+ * A rule as written by an operator. A token is created with
+ * `AccessTokenInput`.
  */
 export interface AccessRuleInput {
-  kind: AccessRuleKind;
+  kind: Exclude<AccessRuleKind, 'token'>;
   /**
    * Ignored for `everyone`, required otherwise.
    * @default ''
@@ -134,7 +188,7 @@ export interface AccessRuleInput {
   routes: RouteRuleInput[];
   /**
    * Always `address` for `everyone`.
-   * @default 'address', or 'rule' for a token
+   * @default 'address'
    */
   limitScope?: RateLimitScope;
   /**
@@ -163,4 +217,10 @@ export interface RouteRuleInput {
    * @default []
    */
   limits?: RateLimit[];
+  /**
+   * Whether the line is for token holders only. Ignored on a whole route, and
+   * by the `block` policy.
+   * @default false — it opens the part without a token
+   */
+  tokenOnly?: boolean;
 }

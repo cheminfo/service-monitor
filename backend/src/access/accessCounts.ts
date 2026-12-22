@@ -48,7 +48,6 @@ export function viewRules(
   for (const rule of ruleSet.ordered) {
     views.push({
       ...rule,
-      tokenIds: ruleSet.tokensFrom(rule, now),
       counts: counts.get(rule.id) ?? noCounts(),
       usage: usageOf(store, rule, routes, now),
     });
@@ -57,18 +56,20 @@ export function viewRules(
 }
 
 /**
- * What the rules say of an address without a token on each route guarded, and
- * what it used there of its limits. A part is there only when the rules treat
- * it otherwise than its route.
+ * What the rules say of an address on each route guarded, and what it used
+ * there of its limits. A part is there only when the rules treat it otherwise
+ * than its route.
  * @param store - the store
  * @param address - the address
  * @param now - the current instant, in unix milliseconds
+ * @param tokenHash - the hash of the token it sends, from `hashToken`
  * @returns the answer
  */
 export function checkAddress(
   store: MonitorStore,
   address: string,
   now: number,
+  tokenHash?: string,
 ): AddressCheckResponse {
   const { access } = store;
   const routes: AddressCheckResponse['routes'] = [];
@@ -76,17 +77,18 @@ export function checkAddress(
   let whole: AccessDecision | undefined;
   for (const { route, part } of access.routes()) {
     const decision = access.decide(
-      { address, route, part: part ?? undefined },
+      { address, route, part: part ?? undefined, tokenHash },
       now,
     );
-    const { rule, limits, namedPart, verdict } = decision;
+    const { rule, limits, namedPart, verdict, refusal } = decision;
     read = decision.address;
     if (part === null) {
       whole = decision;
     } else if (
       namedPart === null &&
       whole?.rule?.id === rule?.id &&
-      whole?.verdict === verdict
+      whole?.verdict === verdict &&
+      whole?.refusal === refusal
     ) {
       continue;
     }

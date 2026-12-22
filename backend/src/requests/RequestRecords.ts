@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 
+import type { AccessStatusCounts } from '../accessStatusTypes.ts';
 import type {
   RequestEntry,
   RequestStatsResponse,
@@ -25,7 +26,7 @@ import {
   prepareRequestStatements,
 } from './requestStatements.ts';
 import type { StatsPeriod, StatsRow } from './requestStatistics.ts';
-import { foldStats } from './requestStatistics.ts';
+import { DAY, foldStats } from './requestStatistics.ts';
 
 /**
  * The requests the service answered, and their counts by hour, by address, by
@@ -162,6 +163,37 @@ export class RequestRecords {
       statsRows.push({ ...row, time: row.day });
     }
     return foldStats(period, statsRows);
+  }
+
+  /**
+   * What one address sent over the last days, served and refused, the
+   * current day included.
+   * @param address - the address, as it is kept
+   * @param now - the current instant, in unix milliseconds
+   * @param spans - the numbers of days
+   * @returns the counts of each span, in their order
+   */
+  addressRecent(
+    address: string,
+    now: number,
+    spans: readonly number[],
+  ): AccessStatusCounts[] {
+    const today = dayOf(now);
+    const counts: AccessStatusCounts[] = [];
+    for (const days of spans) counts.push({ days, served: 0, refused: 0 });
+    const longest = Math.max(0, ...spans);
+    const rows = this.#statements.addressAccess.all(
+      address,
+      today - (longest - 1) * DAY,
+    );
+    for (const { day, access, requests } of rows) {
+      for (const count of counts) {
+        if (day <= today - count.days * DAY) continue;
+        if (access === 'allowed') count.served += requests;
+        else count.refused += requests;
+      }
+    }
+    return counts;
   }
 
   /**

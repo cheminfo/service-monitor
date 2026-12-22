@@ -5,12 +5,12 @@ under them — kept in one SQLite file every process writes to, and read from on
 page — and the accounts that sign in to read it. Four npm packages from one
 repository, like [sqlite3-viewer](https://github.com/cheminfo/sqlite3-viewer):
 
-| Package                                            | What it does                                                                                                                                                                |
-| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`service-monitor-backend`](./backend)             | The store, a pino destination, a heartbeat, a job runner, the machine's figures, generic health checks, request statistics, address rules, and a Fastify plugin.            |
-| [`service-monitor-frontend`](./frontend)           | `<LogsViewer>`, `<ProcessesTable>`, `<JobsTable>`, `<HostPanel>`, `<HealthChecks>`, `<RequestsPanel>` and `<AccessPanel>`, on Blueprint and react-cheminfo.                 |
-| [`service-accounts-backend`](./accounts-backend)   | The accounts of a site, with three roles: PBKDF2 passwords, 400-day signed sessions, a SQLite store, the routes, a guard by role, and the administrator the `.env` defines. |
-| [`service-accounts-frontend`](./accounts-frontend) | `<SignInGate>`, `<SignInForm>`, `<SignInDialog>`, `<AccountsPage>` and `<AccountMenu>`, on Blueprint and react-cheminfo, in react-cheminfo's five languages.                |
+| Package                                            | What it does                                                                                                                                                                  |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`service-monitor-backend`](./backend)             | The store, a pino destination, a heartbeat, a job runner, the machine's figures, generic health checks, request statistics, address rules, and a Fastify plugin.              |
+| [`service-monitor-frontend`](./frontend)           | `<LogsViewer>`, `<ProcessesTable>`, `<JobsTable>`, `<HostPanel>`, `<HealthChecks>`, `<RequestsPanel>`, `<AccessPanel>` and `<AccessStatus>`, on Blueprint and react-cheminfo. |
+| [`service-accounts-backend`](./accounts-backend)   | The accounts of a site, with three roles: PBKDF2 passwords, 400-day signed sessions, a SQLite store, the routes, a guard by role, and the administrator the `.env` defines.   |
+| [`service-accounts-frontend`](./accounts-frontend) | `<SignInGate>`, `<SignInForm>`, `<SignInDialog>`, `<AccountsPage>` and `<AccountMenu>`, on Blueprint and react-cheminfo, in react-cheminfo's five languages.                  |
 
 Each pair talks only through its routes, and each side holds the contract in
 its own `types.ts` (the accounts also share `rules.ts`). The accounts do not
@@ -52,16 +52,18 @@ the monitor's routes with the accounts.
   read the requests themselves. Requests are kept thirty days, at most a
   million; their counts four hundred days.
 - **One rule says who, on which routes, and how many requests.** Who is
-  everyone, the addresses of a list, or the holder of a token. On each route,
-  or on every one it does not name, the rule allows everything, a number of
-  requests or nothing. A limit is a number of requests in a window, from a
-  second to 31 days, and several hold at once: 5 in 5 minutes and 20 a day.
-- **The first rule that covers the route decides alone**: the token's, then the
-  one naming the address, the most specific range first, then everyone's. The
-  Access page lists them in that order, and the lines of a rule too: a part of a
-  route, the route, then everything else. A token may be held to some
-  addresses, and one that is unknown, has ended or comes from another address is
-  refused.
+  everyone or the addresses of a list. A limit is a number of requests in a
+  window, from a second to 31 days, and several hold at once: 5 in 5 minutes and
+  20 a day.
+- **A rule refuses what it does not allow.** It allows a route by name, without
+  limit or up to a number of requests. A rule that names no route refuses them
+  all. One line may allow every route it does not name.
+- **One rule decides alone**: the token's, else the one naming the address, the
+  most specific range first, else everyone's. What it refuses, no other rule
+  opens. The Access page lists them in that order, and the lines of a rule too:
+  a part of a route, the route, then everything else.
+- **A rule may be disabled.** It is then skipped as if it were removed, and its
+  tokens are refused; everyone's is never disabled.
 - **Each route is counted alone**, for each address or for all the rule names
   together. An IPv6 client is counted by its /64.
 - **A part of a route may have its own rule.** The host names what a parameter
@@ -71,11 +73,21 @@ the monitor's routes with the accounts.
 - **A list holds ranges and host names.** A host name is looked up every five
   minutes, so its rule follows a machine whose address changes; its last
   addresses stay when a lookup fails.
-- **A token is created from a rule**, Everyone's or an address's, and starts
-  from its addresses. The rule shows its tokens on the line they open, or under
-  its name when no line needs one.
-- **A token is shown once.** Its holder sends it as
-  `Authorization: Bearer <token>`; only its hash is kept.
+- **A token opens one line of a rule**: a part of a route that needs a token.
+  It has a name and a validity, and nothing else: it is used from its rule's
+  addresses, within the limits of its line, and goes with its rule. One that is
+  unknown, has ended, is disabled or comes from another address is refused, and
+  so is an address a more specific rule refuses on that route.
+- **A line may set the limits of its tokens** (`tokenOnly`): without a token, the
+  part stays closed. Otherwise a token takes what the rule says of the route.
+  Each token is counted alone.
+- **A token can be copied again** by whoever may change the rules. The store
+  keeps it as it is, so whoever reads its file or a backup can use it. Its holder
+  sends it as `Authorization: Bearer <token>`. The requests show the token that
+  opened them, and the rule counts them.
+- **A client can read what it may do** at `registerAccessStatus`'s route: its
+  address, each route, what it used, its requests of the last day, week and 30
+  days, and what a token adds. It names no rule.
 - **A refusal says why and where to ask for more.** The host gives the text and
   the operator can write another. Every refusal is counted by reason and by
   address, so an address that insists is found and given a rule.
@@ -202,6 +214,7 @@ import {
   annotateRequest,
   guardAccess,
   recordRequests,
+  registerAccessStatus,
 } from 'service-monitor-backend';
 
 // In the scope of the public routes, before they are declared: judge every
@@ -219,7 +232,7 @@ await fastify.register(async (scope) => {
         kind: 'everyone',
         routes: [
           {
-            route: null,
+            route: '/predict',
             policy: 'limit',
             limits: [
               { requests: 5, windowMs: 300_000 },
@@ -232,7 +245,7 @@ await fastify.register(async (scope) => {
         kind: 'addresses',
         label: 'Lab',
         addresses: ['192.0.2.0/24', 'lab.example.org'],
-        routes: [{ route: null, policy: 'allow' }],
+        routes: [{ route: '/predict', policy: 'allow' }],
       },
     ],
   });
@@ -242,6 +255,9 @@ await fastify.register(async (scope) => {
     return prediction;
   });
 });
+
+// Outside the guarded scope, so a client past its limits still reads why.
+registerAccessStatus(fastify, { store, path: '/v1/access/status' });
 ```
 
 `parts` names the parts of a route, such as the values of a parameter: an
@@ -265,7 +281,7 @@ guardAccess(scope, {
       kind: 'everyone',
       routes: [
         {
-          route: null,
+          route: '/predict',
           policy: 'limit',
           limits: [{ requests: 60, windowMs: 60_000 }],
         },
@@ -276,25 +292,42 @@ guardAccess(scope, {
 });
 ```
 
-What a rule says of a part comes first, then what it says of the route, then of
-every route. The requests of a route are counted together whatever their part,
+Inside a rule, the line of a part comes first, then the one of its route, then
+the one of every route, which refuses unless the rule says otherwise. The requests of a route are counted together whatever their part,
 but for a part the rule names, counted alone.
 
 A part with `needsToken` is closed until somebody opens it, in a database
-written before too. A token opens it when its rule covers it; a rule for
-addresses or for everyone only when it names it, so "every route" is not enough.
+written before too. A token made for it opens it, from its rule's addresses and
+within what that rule says of the route. Without a token, only a line that names
+the part opens it: the line of its route is not enough. A line with `tokenOnly`
+keeps it closed, and its limits are for the holders of a token.
 Any other request is answered 401. A part of a route the scope does not have
 stops the server, rather than leave it open.
+
+`dependsOn` names the routes answered from others:
+
+```ts
+guardAccess(scope, {
+  store,
+  dependsOn: {
+    '/report': [{ route: '/items', part: 'full' }, { route: '/users' }],
+  },
+});
+```
+
+The rules do not name `/report`. Each of its requests is judged on every place
+it uses. It counts once on each, or on none when one of them refuses it, and is
+kept under its own route. A dependence the rules cannot name stops the server.
 
 A refused client gets `{ statusCode, error, message, refusal }`: why in one
 sentence then the refusal text, and the reason as a word.
 
-| `refusal`      | Status                  | Why                                                                  |
-| -------------- | ----------------------- | -------------------------------------------------------------------- |
-| `blocked`      | 403                     | the rule naming its address refuses the route                        |
-| `unlisted`     | 403                     | no rule names it, and everyone's refuses the route                   |
-| `tokenRefused` | 401                     | its token is unknown, has ended, or is for other addresses or routes |
-| `limit`        | 429, with `retry-after` | it used one of its limits up                                         |
+| `refusal`      | Status                  | Why                                                                                                       |
+| -------------- | ----------------------- | --------------------------------------------------------------------------------------------------------- |
+| `blocked`      | 403                     | the rule naming its address refuses the route                                                             |
+| `unlisted`     | 403                     | no rule names it, and everyone's refuses the route                                                        |
+| `tokenRefused` | 401                     | its token is unknown, has ended, is disabled, is for other addresses, or a rule refuses its address there |
+| `limit`        | 429, with `retry-after` | it used one of its limits up                                                                              |
 
 A caller held to limits reads what is left in `x-ratelimit-limit`,
 `x-ratelimit-remaining` and `x-ratelimit-reset`. For a page of another site to
@@ -305,17 +338,20 @@ The plugin answers the statistics and changes the rules; `accessChangeConfig`
 and `accessChanger` work as `jobRequestConfig` and `jobRequester` do, and
 `requestRetention` sets how long requests are kept.
 
-| Route                             | Answers                                                                                                                                          |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /requests`                   | a page of requests, the newest first; `address`, `ruleId`, `route`, `part`, `source`, `access`, `failed`, `before`, `limit`                      |
-| `GET /requests/stats`             | the requests of a period by source, by access, and by route and part, by the hour up to a week; `route` and `part`, `ruleId` or `address`        |
-| `GET /requests/addresses`         | the busiest addresses of a period, with the rule that decided each                                                                               |
-| `GET /requests/refused`           | the requests refused over a period by reason, and the addresses refused the most; `address`, `limit`                                             |
-| `GET /access`                     | the routes and their parts, the host names and every rule, with its requests over the period and what is used of its limits                      |
-| `GET /access/decision`            | what the rules say of `address` on each route, what it used of its limits, and why                                                               |
-| `POST /access/rules`              | add a rule: 201, with the token of a token's rule, the only time it is answered; 400 with the reason, 409 when its addresses already have a rule |
-| `PUT`, `DELETE /access/rules/:id` | change or remove a rule; everyone's is only changed                                                                                              |
-| `PUT /access/settings`            | the text a refused client is told                                                                                                                |
+| Route                             | Answers                                                                                                                                                 |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /requests`                   | a page of requests, the newest first; `address`, `ruleId`, `route`, `part`, `source`, `access`, `failed`, `before`, `limit`                             |
+| `GET /requests/stats`             | the requests of a period by source, by access, and by route and part, by the hour up to a week; `route` and `part`, `ruleId` or `address`               |
+| `GET /requests/addresses`         | the busiest addresses of a period, with the rule that decided each                                                                                      |
+| `GET /requests/refused`           | the requests refused over a period by reason, and the addresses refused the most; `address`, `limit`                                                    |
+| `GET /access`                     | the routes and their parts, the host names and every rule, with its requests over the period and what is used of its limits                             |
+| `GET /access/decision`            | what the rules say of `address` on each route, what it used of its limits, and why                                                                      |
+| `POST /access/rules`              | add a rule for addresses: 201; 400 with the reason, 409 when its addresses already have a rule                                                          |
+| `POST /access/rules/:id/tokens`   | create a token for a line of the rule, `{ label, route, part, expiresAt }`: 201 with the token; 409 when the line needs no token or the rule refuses it |
+| `GET /access/rules/:id/token`     | a token whole, to whoever may change the rules; 404 when the id is not one, 409 when it was created before tokens were kept                             |
+| `PUT`, `DELETE /access/rules/:id` | change or remove a rule, its tokens with it; everyone's is only changed                                                                                 |
+| `PATCH /access/rules/:id`         | `{ disabled }`: skip a rule or a token, or take it into account again                                                                                   |
+| `PUT /access/settings`            | the text a refused client is told                                                                                                                       |
 
 ## Frontend
 
@@ -343,13 +379,27 @@ says what it costs. The Requests tab charts the requests of a period by
 source, access or route, totals each route and each of its parts, and lists the
 latest requests, filtered by address, rule, source, access or failure. The
 Access tab lists every rule, a row for each route or part it names or leaves
-closed and a column for each window, with its requests (a click charts them);
-then what the rules say of one address, the refused addresses by reason, the
-busiest addresses, and the text a refused client reads. With `canManageAccess`, all of it is changed there.
+closed and a column for each window, with its requests (a click charts them),
+and under each line that needs a token, the tokens made for it; then what the
+rules say of one address, the refused addresses by reason, the busiest
+addresses, and the text a refused client reads. With `canManageAccess`, all of
+it is changed there: a rule is added, changed, disabled or removed, its ranges
+drawn bit by bit and its limits as a tree of routes, and a token is created on
+its line and shown at once.
 `<LogsViewer>`, `<ProcessesTable>`, `<JobsTable>`, `<HostPanel>`,
 `<HealthChecks>`, `<RequestsPanel>` and `<AccessPanel>` are its parts, for a
 host whose page holds more. The panels are styled with
 the tokens of react-cheminfo's `chrome.css`.
+
+```tsx
+import { AccessStatus } from 'service-monitor-frontend';
+
+<AccessStatus url="/v1/access/status" />;
+```
+
+`<AccessStatus>` is the public page of `registerAccessStatus`'s route: what the
+reader's address may send on each route, what it used, what it sent lately, and
+what a token it types adds. It needs no sign-in.
 
 ## Development
 

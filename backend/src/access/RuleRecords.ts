@@ -1,18 +1,12 @@
 import type { AccessRule, AccessRuleInput } from '../types.ts';
 
-import type { CheckedRule } from './accessInput.ts';
+import type { CheckedRule, CheckedToken } from './accessInput.ts';
 import { checkRule } from './accessInput.ts';
 import type { AccessStatements } from './accessStatements.ts';
 import { ruleOf } from './accessStatements.ts';
 import { parseRange } from './addressRange.ts';
-
-/**
- * A token as it is kept: its hash and its last characters.
- */
-export interface TokenSecret {
-  hash: string;
-  hint: string;
-}
+import type { TokenSecret } from './tokenRules.ts';
+import { lineProblem, readRules, tokenRuleOf } from './tokenRules.ts';
 
 /**
  * The rules, as they are written in the monitor store.
@@ -33,11 +27,14 @@ export class RuleRecords {
 
   /**
    * Every rule: everyone's, then the addresses', then the tokens', by label.
+   * A token reads its addresses and its line from its rule.
    * @returns them
    */
   list(): AccessRule[] {
     const rules: AccessRule[] = [];
-    for (const row of this.#statements.rules.all()) rules.push(ruleOf(row));
+    for (const { rule } of readRules(this.#statements.rules.all())) {
+      rules.push(rule);
+    }
     return rules;
   }
 
@@ -47,8 +44,8 @@ export class RuleRecords {
    */
   byTokenHash(): Map<string, AccessRule> {
     const tokens = new Map<string, AccessRule>();
-    for (const row of this.#statements.rules.all()) {
-      if (row.hash !== null) tokens.set(row.hash, ruleOf(row));
+    for (const { rule, hash } of readRules(this.#statements.rules.all())) {
+      if (hash !== null) tokens.set(hash, rule);
     }
     return tokens;
   }
@@ -72,28 +69,87 @@ export class RuleRecords {
    * @param checked - the rule, from `checkRule`
    * @param changedBy - who writes it
    * @param now - the current instant, in unix milliseconds
-   * @param secret - its token, from `createToken`; null for a rule without one
    * @returns it; a sentence when another rule names one of its addresses
    */
   add(
     checked: CheckedRule,
     changedBy: string | null,
     now: number,
-    secret: TokenSecret | null = null,
   ): AccessRule | string {
     const taken = this.#takenBy(checked, undefined);
     if (taken !== undefined) return taken;
     const row = this.#statements.insertRule.getRequired(
       ...valuesOf(checked, changedBy, now),
-      secret?.hash ?? null,
-      secret?.hint ?? null,
     );
     this.#onChange();
     return ruleOf(row);
   }
 
   /**
-   * Change a rule. It keeps its kind, and its token if it has one.
+   * Add a token for a line of a rule.
+   * @param parentId - the rule's id
+   * @param checked - the token, from `checkToken`
+   * @param needsToken - whether a part of a route needs a token
+   * @param context - who writes it, when, and its secret from `createToken`
+   * @param context.changedBy - who writes it
+   * @param context.now - the current instant, in unix milliseconds
+   * @param context.secret - the token, its hash and its last characters
+   * @returns it; a sentence when the line cannot have one; undefined when no rule for addresses or everyone has this id
+   */
+  addToken(
+    parentId: number,
+    checked: CheckedToken,
+    needsToken: (route: string, part: string) => boolean,
+    context: { changedBy: string | null; now: number; secret: TokenSecret },
+  ): AccessRule | string | undefined {
+    const { label, route, part, expiresAt } = checked;
+    const parent = this.list().find((rule) => rule.id === parentId);
+    if (parent === undefined || parent.kind === 'token') return undefined;
+    const problem = lineProblem(parent, route, part, needsToken);
+    if (problem !== undefined) return problem;
+    const { changedBy, now, secret } = context;
+    const row = this.#statements.insertToken.getRequired(
+      label,
+      parentId,
+      route,
+      part,
+      expiresAt,
+      now,
+      changedBy,
+      secret.hash,
+      secret.hint,
+      secret.token,
+    );
+    this.#onChange();
+    return tokenRuleOf(row, parent);
+  }
+
+  /**
+   * Skip a rule, or take it into account again. Everyone's is never skipped.
+   * @param id - its id
+   * @param disabled - whether it is skipped
+   * @param changedBy - who writes it
+   * @param now - the current instant, in unix milliseconds
+   * @returns it; undefined when no rule but everyone's has this id
+   */
+  disable(
+    id: number,
+    disabled: boolean,
+    changedBy: string | null,
+    now: number,
+  ): AccessRule | undefined {
+    const row = this.#statements.disableRule.get(
+      id,
+      Number(disabled),
+      now,
+      changedBy,
+    );
+    this.#onChange();
+    return row && this.list().find((rule) => rule.id === id);
+  }
+
+  /**
+   * Change a rule. It keeps its kind; a token's cannot be changed.
    * @param id - its id
    * @param checked - the rule, from `checkRule`
    * @param changedBy - who writes it
@@ -139,7 +195,6 @@ export class RuleRecords {
     for (const input of inputs) {
       const checked = checkRule(input);
       if (typeof checked === 'string') throw new Error(checked);
-      if (checked.kind === 'token') throw new Error('a token is not seeded');
       rules.push(checked);
     }
     if (rules.length === 0) return;

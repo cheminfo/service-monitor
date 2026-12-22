@@ -1,4 +1,4 @@
-import { Icon, Tag } from '@blueprintjs/core';
+import { Tag } from '@blueprintjs/core';
 import type { ReactNode } from 'react';
 import { formatRelativeTime } from 'react-cheminfo/core';
 
@@ -25,22 +25,23 @@ export interface RuleWhoProps {
    */
   onToggle: () => void;
   /**
-   * The tokens of the rule, when no line of it shows them.
+   * The tokens of the rule's lines.
    * @default undefined — none
    */
   children?: ReactNode;
 }
 
 /**
- * Whose requests a rule names: its label, its token, its addresses with what
- * its host names stand for, when it ends, and its tokens.
+ * Whose requests a rule names: its label, its addresses, whether it is
+ * disabled, when it ends, and its tokens. A host name shows its addresses on
+ * hover.
  * @param props - See {@link RuleWhoProps}.
  * @returns The cell's content.
  */
 export function RuleWho(props: RuleWhoProps) {
   const { rule, hosts, now, isSelected, onToggle, children } = props;
-  const { id, kind, label, addresses, hint, note } = rule;
-  const { limitScope, expiresAt } = rule;
+  const { id, kind, label, addresses, note } = rule;
+  const { limitScope, expiresAt, disabled } = rule;
   const shown = addresses.slice(0, SHOWN);
   const rest = addresses.slice(SHOWN);
   return (
@@ -55,19 +56,21 @@ export function RuleWho(props: RuleWhoProps) {
         {label}
       </button>{' '}
       <span className="monitor-faint">#{id}</span>
-      {hint !== null && (
-        <div className="monitor-rule__line">
-          <Icon icon="key" size={12} /> <code>…{hint}</code>
-          {addresses.length === 0 ? ' from any address' : ' only from'}
-        </div>
+      {disabled && (
+        <>
+          {' '}
+          <Tag minimal>Disabled</Tag>
+        </>
       )}
       {kind === 'everyone' && (
         <div className="monitor-rule__line">Whoever no other rule names</div>
       )}
       {shown.map((address) => (
         <div key={address} className="monitor-rule__line">
-          <code>{address}</code>
-          <HostState host={hosts.find((one) => one.host === address)} />
+          <Address
+            address={address}
+            host={hosts.find((one) => one.host === address)}
+          />
         </div>
       ))}
       {rest.length > 0 && (
@@ -92,18 +95,27 @@ export function RuleWho(props: RuleWhoProps) {
 }
 
 /**
- * What a host name stands for, and why it was not found last.
- * @param props - The host name.
+ * An address, or a host name with what it stands for on hover, and why it was
+ * not found last.
+ * @param props - The address.
+ * @param props.address - The range, or the host name.
  * @param props.host - The host name looked up; undefined for a range.
- * @returns Its addresses.
+ * @returns It.
  */
-function HostState(props: { host: AccessHost | undefined }) {
-  const { host } = props;
-  if (host === undefined) return null;
+function Address(props: { address: string; host: AccessHost | undefined }) {
+  const { address, host } = props;
+  if (host === undefined) return <code>{address}</code>;
   const { addresses, error, checkedAt } = host;
+  const found =
+    addresses.length > 0 ? addresses.join(', ') : 'No address found';
   return (
-    <span title={`Looked up ${formatRelativeTime(checkedAt)}`}>
-      {addresses.length > 0 && ` = ${addresses.join(', ')}`}
+    <>
+      <code
+        className="monitor-host"
+        title={`${found}\nLooked up ${formatRelativeTime(checkedAt)}`}
+      >
+        {address}
+      </code>
       {error !== null && (
         <>
           {' '}
@@ -112,6 +124,6 @@ function HostState(props: { host: AccessHost | undefined }) {
           </Tag>
         </>
       )}
-    </span>
+    </>
   );
 }

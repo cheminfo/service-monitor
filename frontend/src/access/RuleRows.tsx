@@ -1,20 +1,15 @@
-import { Button } from '@blueprintjs/core';
+import { Button, Icon, Switch } from '@blueprintjs/core';
 import { formatInteger, formatRelativeTime } from 'react-cheminfo/core';
 
-import type {
-  AccessHost,
-  AccessRuleView,
-  GuardedRoute,
-  RouteRule,
-} from '../types.ts';
+import type { AccessHost, AccessRuleView, GuardedRoute } from '../types.ts';
 
 import { LimitCells } from './LimitCells.tsx';
-import { LineTokens } from './LineTokens.tsx';
+import { RuleTokens } from './RuleTokens.tsx';
 import { RuleWho } from './RuleWho.tsx';
 import type { EditedRule } from './ruleDraft.ts';
 import { rowName } from './ruleDraft.ts';
-import type { RuleLine } from './ruleLines.ts';
-import { linesOf, tokensOpening } from './ruleLines.ts';
+import type { RuleLine, TokenLine } from './ruleLines.ts';
+import { linesOf, opensToToken, tokensOf } from './ruleLines.ts';
 
 /**
  * A rule, and the columns around it.
@@ -22,7 +17,7 @@ import { linesOf, tokensOpening } from './ruleLines.ts';
 export interface RuleRowsProps {
   rule: AccessRuleView;
   /**
-   * Every rule, to find the tokens that open a line.
+   * Every rule, to find the tokens of its lines.
    */
   rules: readonly AccessRuleView[];
   hosts: readonly AccessHost[];
@@ -49,15 +44,31 @@ export interface RuleRowsProps {
   isSelected: boolean;
   onToggle: () => void;
   /**
-   * Chart the requests of another rule.
+   * Chart the requests of another rule, or of a token.
    */
   onSelect: (id: number) => void;
   /**
-   * Open the rule to change it, or start a token for one of its lines.
+   * Open the rule to change it.
    * @default undefined — the rule is read, not changed
    */
   onEdit?: (edited: EditedRule) => void;
   /**
+   * Start a token for one of its lines.
+   * @default undefined — the rule is read, not changed
+   */
+  onCreateToken?: (line: TokenLine) => void;
+  /**
+   * Read one of its tokens from the server, to copy it.
+   * @default undefined — none can be copied
+   */
+  onReadToken?: (token: AccessRuleView) => Promise<string>;
+  /**
+   * Disable the rule or one of its tokens, or enable it again.
+   * @default undefined — the rule is read, not changed
+   */
+  onDisable?: (rule: AccessRuleView, disabled: boolean) => void;
+  /**
+   * Remove the rule or one of its tokens.
    * @default undefined — the rule is read, not removed
    */
   onRemove?: (rule: AccessRuleView) => void;
@@ -66,38 +77,38 @@ export interface RuleRowsProps {
 /**
  * A rule: whose it is, a row for each route and each part it names and each
  * part it leaves closed, in the order they are tried, what it was asked over
- * the period, and the buttons that change it. Its tokens stand on the lines
- * they open, or under its name when no line needs one.
+ * the period, and the buttons that change it. Under its name, the tokens of
+ * each line that needs one.
  * @param props - See {@link RuleRowsProps}.
  * @returns The rows, in a body of their own.
  */
 export function RuleRows(props: RuleRowsProps) {
   const { rule, hosts, windows, nameOf, now, isSelected, onToggle } = props;
   const { onEdit, onRemove, guarded, hasParts, rules, onSelect } = props;
-  const { counts, label, kind, addresses } = rule;
+  const { onCreateToken, onReadToken, onDisable } = props;
+  const { counts, label, kind, disabled } = rule;
   const lines = linesOf(rule, guarded);
   const span = lines.length;
-  const hasTokenLine = lines.some((line) => line.needsToken);
-  const tokensOf = (line?: RuleLine) => {
-    const { route = null, part = null } = line ?? {};
-    const name = rowName({ route: route && nameOf(route), part });
-    const routes: RouteRule[] = [{ route, part, policy: 'limit', limits: [] }];
-    return (
-      <LineTokens
-        tokens={tokensOpening(rule, line, rules)}
-        name={line === undefined ? label : `${name}, from ${label}`}
-        onSelect={onSelect}
-        onCreate={
-          onEdit && (() => onEdit({ kind: 'token', addresses, routes }))
-        }
-      />
-    );
+  const lineOf = (line: RuleLine): TokenLine | undefined => {
+    const { route, part, needsToken } = line;
+    if (!needsToken || route === null || part === null) return undefined;
+    const name = rowName({ route: nameOf(route), part });
+    return { rule, route, part, name };
   };
+  const createFor = (line: TokenLine) =>
+    onCreateToken !== undefined && opensToToken(rule, line)
+      ? () => onCreateToken(line)
+      : undefined;
+  const tokenLines: TokenLine[] = [];
+  for (const line of lines) {
+    const tokenLine = lineOf(line);
+    if (tokenLine !== undefined) tokenLines.push(tokenLine);
+  }
   return (
     <tbody
       data-testid="monitor-rule"
       data-selected={isSelected ? 'true' : undefined}
-      className={isSelected ? 'monitor-row--selected' : undefined}
+      className={classesOf(isSelected, disabled)}
     >
       {lines.map((line, index) => (
         <tr key={rowName(line)}>
@@ -110,9 +121,19 @@ export function RuleRows(props: RuleRowsProps) {
                 isSelected={isSelected}
                 onToggle={onToggle}
               >
-                {kind !== 'token' && !hasTokenLine && (
-                  <div className="monitor-rule__tokens">{tokensOf()}</div>
-                )}
+                {tokenLines.map((line) => (
+                  <RuleTokens
+                    key={line.name}
+                    name={line.name}
+                    tokens={tokensOf(rule, line, rules)}
+                    now={now}
+                    onSelect={onSelect}
+                    onCreate={createFor(line)}
+                    onRead={onReadToken}
+                    onDisable={onDisable}
+                    onRemove={onRemove}
+                  />
+                ))}
               </RuleWho>
             </td>
           )}
@@ -126,10 +147,15 @@ export function RuleRows(props: RuleRowsProps) {
           {hasParts && (
             <td className="monitor-nowrap">
               {line.part ?? <span className="monitor-faint">any</span>}
+              {line.needsToken && line.said !== undefined && (
+                <span className="monitor-rule__key" title="Needs a token">
+                  <Icon icon="key" size={12} />
+                </span>
+              )}
             </td>
           )}
           <LimitCells rule={rule} row={line.said} windows={windows}>
-            {line.needsToken && tokensOf(line)}
+            <CreateToken line={lineOf(line)} createFor={createFor} />
           </LimitCells>
           {index === 0 && (
             <>
@@ -153,6 +179,14 @@ export function RuleRows(props: RuleRowsProps) {
               </td>
               {onEdit !== undefined && (
                 <td rowSpan={span} className="monitor-nowrap monitor-rule__do">
+                  {onDisable !== undefined && kind !== 'everyone' && (
+                    <Switch
+                      className="monitor-switch"
+                      checked={!disabled}
+                      aria-label={`${disabled ? 'Enable' : 'Disable'} ${label}`}
+                      onChange={() => onDisable(rule, !disabled)}
+                    />
+                  )}
                   <Button
                     size="small"
                     variant="minimal"
@@ -178,4 +212,30 @@ export function RuleRows(props: RuleRowsProps) {
       ))}
     </tbody>
   );
+}
+
+function CreateToken(props: {
+  line: TokenLine | undefined;
+  createFor: (line: TokenLine) => (() => void) | undefined;
+}) {
+  const { line, createFor } = props;
+  const onCreate = line && createFor(line);
+  if (line === undefined || onCreate === undefined) return null;
+  return (
+    <Button
+      size="small"
+      variant="minimal"
+      icon="add"
+      text="Create a token"
+      aria-label={`Create a token for ${line.name}, from ${line.rule.label}`}
+      onClick={onCreate}
+    />
+  );
+}
+
+function classesOf(isSelected: boolean, disabled: boolean) {
+  const classes: string[] = [];
+  if (isSelected) classes.push('monitor-row--selected');
+  if (disabled) classes.push('monitor-rule--disabled');
+  return classes.length > 0 ? classes.join(' ') : undefined;
 }

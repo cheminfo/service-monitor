@@ -37,7 +37,8 @@ async function openTwice() {
 test('every limit holds, and a refused request is not counted', async () => {
   const store = await openStore();
   const { usage } = store.access;
-  const take = (now: number) => usage.take('address:a', LIMITS, now);
+  const take = (now: number) =>
+    usage.take([{ caller: 'address:a', limits: LIMITS }], now);
 
   expect(take(NOW)).toStrictEqual({
     allowed: true,
@@ -48,6 +49,7 @@ test('every limit holds, and a refused request is not counted', async () => {
   expect(take(NOW + 1)).toMatchObject({ allowed: true, remaining: 0 });
   expect(take(NOW + 2)).toStrictEqual({
     allowed: false,
+    claim: { caller: 'address:a', limits: LIMITS },
     limit: LIMITS[0],
     endsAt: NOW + HOUR,
   });
@@ -60,11 +62,14 @@ test('every limit holds, and a refused request is not counted', async () => {
   });
   expect(take(NOW + HOUR + 1)).toStrictEqual({
     allowed: false,
+    claim: { caller: 'address:a', limits: LIMITS },
     limit: LIMITS[1],
     endsAt: NOW + DAY,
   });
   expect(take(NOW + DAY)).toMatchObject({ allowed: true });
-  expect(usage.take('address:b', LIMITS, NOW)).toMatchObject({
+  expect(
+    usage.take([{ caller: 'address:b', limits: LIMITS }], NOW),
+  ).toMatchObject({
     remaining: 1,
   });
 });
@@ -72,12 +77,16 @@ test('every limit holds, and a refused request is not counted', async () => {
 test('a limit raised keeps what was used of its window', async () => {
   const store = await openStore();
   const { usage } = store.access;
-  usage.take('rule:1', daily(1), NOW);
+  usage.take([{ caller: 'rule:1', limits: daily(1) }], NOW);
 
-  expect(usage.take('rule:1', daily(1), NOW)).toMatchObject({
+  expect(
+    usage.take([{ caller: 'rule:1', limits: daily(1) }], NOW),
+  ).toMatchObject({
     allowed: false,
   });
-  expect(usage.take('rule:1', daily(3), NOW)).toMatchObject({
+  expect(
+    usage.take([{ caller: 'rule:1', limits: daily(3) }], NOW),
+  ).toMatchObject({
     allowed: true,
     remaining: 1,
   });
@@ -86,23 +95,23 @@ test('a limit raised keeps what was used of its window', async () => {
 test('the usage outlives a restart, and two processes add up', async () => {
   const [first, second] = await openTwice();
   const limits = daily(5);
-  first.take('rule:1', limits, NOW);
-  first.take('rule:1', limits, NOW + 1);
+  first.take([{ caller: 'rule:1', limits }], NOW);
+  first.take([{ caller: 'rule:1', limits }], NOW + 1);
   first.flush(NOW + 2);
 
-  expect(second.take('rule:1', limits, NOW + 3)).toMatchObject({
+  expect(second.take([{ caller: 'rule:1', limits }], NOW + 3)).toMatchObject({
     remaining: 2,
     endsAt: NOW + DAY,
   });
 
-  first.take('rule:1', limits, NOW + 4);
+  first.take([{ caller: 'rule:1', limits }], NOW + 4);
   second.flush(NOW + 5);
   first.flush(NOW + 6);
 
   expect(first.read('rule:1', limits, NOW + 7)).toStrictEqual([
     { requests: 5, windowMs: DAY, used: 4, endsAt: NOW + DAY },
   ]);
-  expect(second.take('rule:1', limits, NOW + 8)).toMatchObject({
+  expect(second.take([{ caller: 'rule:1', limits }], NOW + 8)).toMatchObject({
     allowed: true,
   });
 

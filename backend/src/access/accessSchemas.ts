@@ -23,7 +23,7 @@ export const RULE_BODY = {
   type: 'object',
   required: ['kind', 'routes'],
   properties: {
-    kind: { enum: ['everyone', 'addresses', 'token'] },
+    kind: { enum: ['everyone', 'addresses'] },
     label: { type: 'string', maxLength: 200 },
     addresses: {
       type: 'array',
@@ -41,6 +41,7 @@ export const RULE_BODY = {
           part: { type: ['string', 'null'], maxLength: 100 },
           policy: { enum: ['allow', 'limit', 'block'] },
           limits: LIMITS,
+          tokenOnly: { type: 'boolean' },
         },
       },
     },
@@ -48,6 +49,23 @@ export const RULE_BODY = {
     note: { type: 'string', maxLength: 2000 },
     expiresAt: { type: ['integer', 'null'] },
   },
+} as const;
+
+export const TOKEN_BODY = {
+  type: 'object',
+  required: ['label', 'route', 'part'],
+  properties: {
+    label: { type: 'string', maxLength: 200 },
+    route: { type: 'string', maxLength: 300 },
+    part: { type: 'string', maxLength: 100 },
+    expiresAt: { type: ['integer', 'null'] },
+  },
+} as const;
+
+export const STATE_BODY = {
+  type: 'object',
+  required: ['disabled'],
+  properties: { disabled: { type: 'boolean' } },
 } as const;
 
 export const SETTINGS_BODY = {

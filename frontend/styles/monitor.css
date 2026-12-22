@@ -444,11 +444,160 @@
   top: 4px;
 }
 
-/* What a rule allows: a row for each route, a small field for each window. */
-.monitor-rule-dialog {
-  width: min(66rem, 95vw);
+/* A choice of a few, in a row of the form's height. */
+.monitor-radios {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  gap: 0 0.9rem;
+  font-size: 0.8125rem;
 }
 
+.monitor-radios .bp6-control.bp6-inline {
+  margin: 0;
+}
+
+/* A label beside several rows stands with the first one. */
+.monitor-form > .monitor-form__label--top {
+  align-self: start;
+  line-height: 24px;
+}
+
+.monitor-form__words {
+  margin: 0 0 0.35rem;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+/* The addresses of a rule: what is typed, the range drawn, what it holds. */
+.monitor-addresses {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.4rem;
+}
+
+.monitor-address {
+  display: flex;
+  width: 100%;
+  align-items: flex-start;
+  gap: 0.9rem;
+}
+
+.monitor-address__text {
+  width: 13rem;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.monitor-address__meaning {
+  display: flex;
+  min-height: 24px;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem 1.25rem;
+}
+
+/* Too narrow for a range beside its field: it goes under it. */
+@media (width <= 62rem) {
+  .monitor-address {
+    flex-wrap: wrap;
+    gap: 0.25rem 0.9rem;
+  }
+
+  .monitor-address__meaning {
+    flex-basis: 100%;
+    order: 1;
+  }
+}
+
+.monitor-address__words {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
+/* A range, bit by bit: the fixed ones filled, the free ones pale. */
+.monitor-bits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+
+.monitor-bits__values {
+  display: block;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 14px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.monitor-bits__cells {
+  display: flex;
+  justify-content: center;
+  gap: 1px;
+}
+
+.monitor-bits__dot {
+  width: 9px;
+  color: var(--text-faint);
+  line-height: 18px;
+  text-align: center;
+}
+
+.monitor-bit {
+  width: 12px;
+  background: var(--surface-sunken);
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--text-faint);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  text-align: center;
+}
+
+.monitor-bit--fixed {
+  background: var(--accent);
+  box-shadow: none;
+  color: white;
+}
+
+.monitor-bit--partial {
+  background: color-mix(in oklab, var(--accent) 35%, white);
+  box-shadow: none;
+  color: var(--text);
+}
+
+.monitor-bit:hover {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.monitor-span {
+  color: var(--text);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+
+.monitor-span__count {
+  color: var(--text-muted);
+}
+
+.monitor-rule-dialog {
+  width: min(68rem, 95vw);
+}
+
+.monitor-rule-dialog h4 {
+  margin: 0.75rem 0 0.15rem;
+  font-size: 0.9375rem;
+}
+
+/* What a rule allows, as a tree: a line for each route under every route. */
 .monitor-limits {
   border-collapse: collapse;
   font-size: 0.8125rem;
@@ -456,23 +605,96 @@
 
 .monitor-limits th,
 .monitor-limits td {
-  padding: 0.15rem 0.5rem 0.15rem 0;
+  height: 28px;
+  padding: 0 0.5rem 0 0;
   font-weight: 400;
   text-align: left;
   white-space: nowrap;
 }
 
 .monitor-limits thead th {
+  height: 20px;
   color: var(--text-muted);
+  vertical-align: bottom;
+}
+
+.monitor-limits thead tr:last-child th {
+  min-width: 4.5rem;
+}
+
+.monitor-limits .bp6-html-select {
+  width: 11.5rem;
+}
+
+.monitor-limits thead .monitor-limits__windows {
+  border-bottom: 1px solid var(--border);
+}
+
+.monitor-limits tbody th {
+  padding-right: 1.25rem;
 }
 
 .monitor-limits__number {
   width: 4rem;
 }
 
-/* A part under its route: the route is said again, quietly. */
-.monitor-limits__part th {
-  color: var(--text-faint);
+.monitor-limits__level0 th {
+  font-weight: 600;
+}
+
+.monitor-limits__level1 th {
+  font-weight: 500;
+}
+
+/* A line that says nothing of its own, and what comes of it. */
+.monitor-limits__quiet .bp6-html-select select,
+.monitor-limits__quiet td {
+  color: var(--text-muted);
+}
+
+.monitor-limits .monitor-limits__followed {
+  padding-left: 8px;
+}
+
+/* The strokes from a line to the ones under it. */
+.monitor-tree {
+  display: flex;
+  height: 28px;
+  align-items: center;
+}
+
+.monitor-tree__stroke {
+  position: relative;
+  width: 1.25rem;
+  height: 100%;
+  flex: none;
+}
+
+.monitor-tree__stroke::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0.4rem;
+  border-left: 1px solid var(--border-strong);
+  content: '';
+}
+
+.monitor-tree__end::before {
+  bottom: 50%;
+}
+
+.monitor-tree__branch::after,
+.monitor-tree__end::after {
+  position: absolute;
+  top: 50%;
+  right: 0.3rem;
+  left: 0.4rem;
+  border-top: 1px solid var(--border-strong);
+  content: '';
+}
+
+.monitor-tree__blank::before {
+  content: none;
 }
 
 /* The part of a route, beside its path. */
@@ -503,6 +725,12 @@
   font-size: 0.8125rem;
 }
 
+/* The key beside a part whose limits are for the holder of a token. */
+.monitor-rule__key {
+  margin-left: 0.35rem;
+  color: var(--text-muted);
+}
+
 /* A policy without limits, then the tokens that open the line. */
 .monitor-rule__policy {
   display: flex;
@@ -520,8 +748,14 @@
   gap: 0.15rem 0.6rem;
 }
 
+/* The switch and the buttons stay in sight when the table scrolls. */
 .monitor-table .monitor-rule__do {
+  position: sticky;
+  z-index: 1;
+  right: 0;
   padding-right: 0;
+  padding-left: 0.75rem;
+  background: var(--surface);
   text-align: right;
 }
 
@@ -554,4 +788,54 @@
   align-items: center;
   margin-top: 0.5rem;
   gap: 0.75rem;
+}
+
+/* A rule that is skipped, as if it were removed. Its name, addresses and tags
+   have colours of their own, so the cells fade, not the text. Its buttons stay. */
+.monitor-rule--disabled > tr > td:not(.monitor-rule__do) {
+  opacity: 0.45;
+}
+
+/* A switch in a row of buttons, at their height. */
+.monitor-switch.bp6-control {
+  display: inline-block;
+  margin: 0 0.25rem 0 0;
+  vertical-align: middle;
+}
+
+/* A host name, whose addresses show on hover. */
+.monitor-host {
+  cursor: help;
+}
+
+/* The tokens of a line, opened from under their rule's name. */
+.monitor-tokens__body {
+  max-width: min(40rem, 90vw);
+  padding: 0.6rem 0.75rem;
+}
+
+/* What a client may send, as its status page shows it. */
+.monitor-status h3 {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 0.9375rem;
+}
+
+.monitor-status__token {
+  display: flex;
+  max-width: 32rem;
+  align-items: center;
+  margin-bottom: 0.5rem;
+  gap: 0.5rem;
+}
+
+.monitor-status__counts th {
+  padding-right: 1.5rem;
+  color: var(--text-muted);
+  font-weight: 600;
+  text-align: left;
+}
+
+.monitor-status__counts td {
+  padding-right: 1.5rem;
+  font-variant-numeric: tabular-nums;
 }

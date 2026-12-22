@@ -11,16 +11,26 @@ import type {
 /**
  * A row of `access_rules`.
  */
-export interface RuleRow extends Omit<AccessRule, 'addresses' | 'routes'> {
+export interface RuleRow extends Omit<
+  AccessRule,
+  'addresses' | 'routes' | 'disabled' | 'isTokenKept'
+> {
   /**
-   * JSON, the ranges and host names.
+   * JSON, the ranges and host names; `[]` for a token.
    */
   addresses: string;
   /**
-   * JSON, what is allowed on each route.
+   * JSON, what is allowed on each route; `[]` for a token.
    */
   routes: string;
+  disabled: 0 | 1;
+  /**
+   * The line a token opens; null for the other rules.
+   */
+  route: string | null;
+  part: string | null;
   hash: string | null;
+  isTokenKept: 0 | 1;
 }
 
 /**
@@ -57,8 +67,9 @@ type SettingsRow = AccessSettings & { partName: string };
 export const DEFAULT_REFUSAL_MESSAGE =
   'To use this service more, ask its operator.';
 
-const RULE_COLUMNS = `id, kind, label, addresses, routes, limitScope, hash,
-  hint, note, expiresAt, createdAt, updatedAt, changedBy`;
+const RULE_COLUMNS = `id, kind, label, parentId, route, part, addresses, routes,
+  limitScope, hash, hint, token IS NOT NULL AS isTokenKept, note, disabled,
+  expiresAt, createdAt, updatedAt, changedBy`;
 
 /**
  * Prepare the statements of the access rules, once per connection.
@@ -78,15 +89,31 @@ export function prepareAccessStatements(database: DatabaseSync) {
     ),
     insertRule: prepare<RuleRow>(
       `INSERT INTO access_rules (kind, label, addresses, routes, limitScope,
-         note, expiresAt, updatedAt, changedBy, hash, hint, createdAt)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?8)
+         note, expiresAt, updatedAt, changedBy, createdAt)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?8)
        RETURNING ${RULE_COLUMNS}`,
+    ),
+    insertToken: prepare<RuleRow>(
+      `INSERT INTO access_rules (kind, label, parentId, route, part, addresses,
+         routes, limitScope, note, expiresAt, updatedAt, changedBy, hash, hint,
+         token, createdAt)
+       VALUES ('token', ?1, ?2, ?3, ?4, '[]', '[]', 'address', '', ?5, ?6, ?7,
+         ?8, ?9, ?10, ?6)
+       RETURNING ${RULE_COLUMNS}`,
+    ),
+    tokenById: prepare<{ token: string | null }>(
+      "SELECT token FROM access_rules WHERE id = ? AND kind = 'token'",
+    ),
+    disableRule: prepare<RuleRow>(
+      `UPDATE access_rules SET disabled = ?2, updatedAt = ?3, changedBy = ?4
+       WHERE id = ?1 AND kind != 'everyone' RETURNING ${RULE_COLUMNS}`,
     ),
     updateRule: prepare<RuleRow>(
       `UPDATE access_rules SET label = ?2, addresses = ?3, routes = ?4,
          limitScope = ?5, note = ?6, expiresAt = ?7, updatedAt = ?8,
          changedBy = ?9
-       WHERE kind = ?1 AND id = ?10 RETURNING ${RULE_COLUMNS}`,
+       WHERE kind = ?1 AND kind != 'token' AND id = ?10
+       RETURNING ${RULE_COLUMNS}`,
     ),
     removeRule: prepare<never>(
       "DELETE FROM access_rules WHERE id = ? AND kind != 'everyone'",
@@ -98,6 +125,18 @@ export function prepareAccessStatements(database: DatabaseSync) {
       `INSERT INTO access_routes (route, part, needsToken) VALUES (?, ?, ?)
        ON CONFLICT DO UPDATE SET needsToken = excluded.needsToken
        WHERE needsToken != excluded.needsToken`,
+    ),
+    dropRoute: prepare<never>('DELETE FROM access_routes WHERE route = ?'),
+    dropLines: prepare<never>(
+      `UPDATE access_rules SET routes = (
+         SELECT json_group_array(json(value) ORDER BY key)
+         FROM json_each(access_rules.routes)
+         WHERE value ->> '$.route' IS NOT ?1
+       )
+       WHERE EXISTS (
+         SELECT 1 FROM json_each(access_rules.routes)
+         WHERE value ->> '$.route' = ?1
+       )`,
     ),
     hosts: prepare<HostRow>(
       'SELECT host, addresses, checkedAt, error FROM access_hosts ORDER BY host',
@@ -145,7 +184,8 @@ export function prepareAccessStatements(database: DatabaseSync) {
 export type AccessStatements = ReturnType<typeof prepareAccessStatements>;
 
 /**
- * A rule as the routes answer it, without its hash.
+ * A rule as the routes answer it, without its hash. A token's addresses and
+ * routes are left empty: `tokenRuleOf` reads them from its rule.
  * @param row - the row
  * @returns the rule
  */
@@ -154,8 +194,11 @@ export function ruleOf(row: RuleRow): AccessRule {
     id: row.id,
     kind: row.kind,
     label: row.label,
+    parentId: row.parentId,
+    disabled: row.disabled === 1,
     addresses: JSON.parse(row.addresses) as string[],
     hint: row.hint,
+    isTokenKept: row.isTokenKept === 1,
     routes: JSON.parse(row.routes) as AccessRule['routes'],
     limitScope: row.limitScope,
     note: row.note,

@@ -137,6 +137,11 @@ export function prepareRequestStatements(database: DatabaseSync) {
          serverErrors, durationMs, lastAt
        FROM request_address_days WHERE day >= ? AND day < ?`,
     ),
+    addressAccess: prepare<{ day: number; access: string; requests: number }>(
+      `SELECT day, access, sum(requests) AS requests
+       FROM request_address_days WHERE address = ? AND day >= ?
+       GROUP BY day, access`,
+    ),
     busiestAddresses: prepare<AddressTotalRow>(
       `${ADDRESS_TOTALS} ORDER BY requests DESC, address LIMIT ?`,
     ),

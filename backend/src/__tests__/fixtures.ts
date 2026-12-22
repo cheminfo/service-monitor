@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { onTestFinished } from 'vitest';
 
 import type { RequestRow } from '../requests/requestStatements.ts';
@@ -13,6 +17,16 @@ export async function openStore(maxScanLines?: number): Promise<MonitorStore> {
   const store = await MonitorStore.open(':memory:', { maxScanLines });
   onTestFinished(() => store.close());
   return store;
+}
+
+/**
+ * A file in a directory removed when the calling test finishes.
+ * @returns its path
+ */
+export function temporaryFile(): string {
+  const directory = mkdtempSync(join(tmpdir(), 'service-monitor-'));
+  onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
+  return join(directory, 'monitor.sqlite');
 }
 
 /**

@@ -84,6 +84,7 @@ const REQUEST: RequestEntry = {
   status: 200,
   address: '198.51.100.7',
   ruleId: 3,
+  rule: { label: 'Lab', isToken: false },
   access: 'allowed',
   refusal: null,
   source: 'spinus',
@@ -140,7 +141,7 @@ test('the requests tab shows the totals, the sources, the routes and the latest 
     '420ms',
     '198.51.100.7',
     'spinus',
-    'Served #3',
+    'Served Lab',
   ]);
 
   click(byText(host, '.monitor-link', '198.51.100.7'));
@@ -212,9 +213,9 @@ test('the access tab says what the rules make of an address on each route, and s
   await advance();
 
   expect(textsOf(host, '.monitor-rule__name')).toStrictEqual([
+    'Everyone',
     'Acme',
     'Lab',
-    'Everyone',
   ]);
   expect(textsOf(host, '.monitor-note')).toContain(
     'No address sent a request.',

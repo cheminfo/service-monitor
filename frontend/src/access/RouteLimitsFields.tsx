@@ -1,11 +1,12 @@
-import { HTMLSelect, InputGroup } from '@blueprintjs/core';
+import { spellInterval } from '../jobs/jobWords.ts';
 
-import { capitalize, spellInterval } from '../jobs/jobWords.ts';
-
+import { LimitsLine } from './LimitsLine.tsx';
 import { WINDOWS } from './limitDraft.ts';
+import { limitTree } from './limitTree.ts';
 import { routeNames } from './routeNames.ts';
-import type { RouteDraft, RowPolicy, RuleDraft } from './ruleDraft.ts';
-import { changeRoute, followedRow, rowName } from './ruleDraft.ts';
+import { changeRoute, followedRow } from './rowChange.ts';
+import type { RuleDraft } from './ruleDraft.ts';
+import { rowName } from './ruleDraft.ts';
 
 /**
  * What a rule allows, held by the form around it.
@@ -21,9 +22,10 @@ export interface RouteLimitsFieldsProps {
 }
 
 /**
- * What a rule allows, a row for every route then one for each route and each
- * of its parts, a field for each window. A number typed in a row holds it to
- * limits; a row without a policy of its own shows what it follows in grey.
+ * What a rule allows, as a tree: every route, under it each route, and under
+ * each route its parts. A line that says nothing of its own follows the one
+ * it is under, and shows in grey what comes of it. Only a line held to limits
+ * has fields, one for each window.
  * @param props - See {@link RouteLimitsFieldsProps}.
  * @returns The fields, in a table.
  */
@@ -42,116 +44,35 @@ export function RouteLimitsFields(props: RouteLimitsFieldsProps) {
       <table className="monitor-limits">
         <thead>
           <tr>
-            <th>Route</th>
-            {partName !== null && <th>{capitalize(partName)}</th>}
-            <th>May send</th>
+            <th rowSpan={2}>
+              {partName === null ? 'Route' : `Route and ${partName}`}
+            </th>
+            <th rowSpan={2}>May send</th>
+            <th colSpan={columns.length} className="monitor-limits__windows">
+              Requests in
+            </th>
+          </tr>
+          <tr>
             {columns.map((windowMs) => (
               <th key={windowMs}>{spellInterval(windowMs)}</th>
             ))}
           </tr>
         </thead>
         <tbody>
-          {draft.routes.map((row) => (
-            <LimitsRow
-              key={rowName(row)}
-              row={row}
-              followed={followedRow(draft, row)}
+          {limitTree(draft.routes).map((line) => (
+            <LimitsLine
+              key={rowName(line.row)}
+              line={line}
+              followed={followedRow(draft, line.row)}
               columns={columns}
               nameOf={nameOf}
-              hasParts={partName !== null}
-              isOptional={row.route !== null || draft.kind !== 'everyone'}
-              onChange={(change) => onChange(changeRoute(draft, row, change))}
+              onChange={(change) =>
+                onChange(changeRoute(draft, line.row, change))
+              }
             />
           ))}
         </tbody>
       </table>
     </div>
   );
-}
-
-/**
- * One row of the fields.
- * @param props - The row, and what surrounds it.
- * @param props.row - The row.
- * @param props.followed - The row that decides when this one has no policy.
- * @param props.columns - The windows, in milliseconds.
- * @param props.nameOf - The short name of a route.
- * @param props.hasParts - Whether the table has a column for the parts.
- * @param props.isOptional - Whether the rule may say nothing of it.
- * @param props.onChange - Called with what is picked or typed.
- * @returns The row.
- */
-function LimitsRow(props: {
-  row: RouteDraft;
-  followed: RouteDraft | undefined;
-  columns: readonly number[];
-  nameOf: (route: string) => string;
-  hasParts: boolean;
-  isOptional: boolean;
-  onChange: (change: Parameters<typeof changeRoute>[2]) => void;
-}) {
-  const { row, followed, columns, nameOf, hasParts, isOptional } = props;
-  const { onChange } = props;
-  const { route, part, policy, limits } = row;
-  const name = rowName({ route: route && nameOf(route), part });
-  return (
-    <tr
-      data-testid="monitor-limits-row"
-      className={part === null ? undefined : 'monitor-limits__part'}
-    >
-      <th scope="row" title={route ?? undefined}>
-        {route === null ? 'Every route' : nameOf(route)}
-      </th>
-      {hasParts && (
-        <td>{part ?? <span className="monitor-faint">any</span>}</td>
-      )}
-      <td>
-        <HTMLSelect
-          minimal
-          aria-label={`What ${name} may be sent`}
-          value={policy}
-          onChange={(event) =>
-            onChange({ policy: event.currentTarget.value as RowPolicy })
-          }
-        >
-          <option value="limit">At most</option>
-          <option value="allow">Unlimited</option>
-          <option value="block">Refused</option>
-          {isOptional && (
-            <option value="none">{noneWords(row, followed)}</option>
-          )}
-        </HTMLSelect>
-      </td>
-      {columns.map((windowMs) => (
-        <td key={windowMs}>
-          <InputGroup
-            size="small"
-            inputMode="numeric"
-            className="monitor-limits__number"
-            aria-label={`Requests of ${name} in ${spellInterval(windowMs)}`}
-            placeholder={
-              policy === 'none' && followed?.policy === 'limit'
-                ? followed.limits[windowMs]
-                : undefined
-            }
-            value={policy === 'limit' ? (limits[windowMs] ?? '') : ''}
-            onValueChange={(text) => onChange({ windowMs, text })}
-          />
-        </td>
-      ))}
-    </tr>
-  );
-}
-
-/**
- * What becomes of a row without a policy of its own.
- * @param row - the row
- * @param followed - the row that decides for it
- * @returns the words of its option
- */
-function noneWords(row: RouteDraft, followed: RouteDraft | undefined): string {
-  if (followed === undefined) {
-    return row.needsToken ? 'Needs a token' : 'Not in this rule';
-  }
-  return followed.route === null ? 'As every route' : 'As its route';
 }

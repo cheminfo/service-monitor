@@ -1,24 +1,11 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-import { expect, onTestFinished, test } from 'vitest';
+import { expect, test } from 'vitest';
 
 import { MonitorStore } from '../store/MonitorStore.ts';
 import { SCHEMA_TABLE } from '../store/migrate.ts';
 
-import { logRow } from './fixtures.ts';
-
-/**
- * A file in a directory removed when the calling test finishes.
- * @returns its path
- */
-function temporaryFile(): string {
-  const directory = mkdtempSync(join(tmpdir(), 'service-monitor-'));
-  onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
-  return join(directory, 'monitor.sqlite');
-}
+import { logRow, temporaryFile } from './fixtures.ts';
 
 test('every process writes to one file, each through its own connection', async () => {
   const path = temporaryFile();
@@ -62,7 +49,7 @@ test("the host's own tables and migrations live in the same file", async () => {
     .get()?.version;
 
   expect(SCHEMA_TABLE).toBe('service_monitor_version');
-  expect([hostVersion, storeVersion]).toStrictEqual([2, 6]);
+  expect([hostVersion, storeVersion]).toStrictEqual([2, 9]);
 
   host.close();
 });

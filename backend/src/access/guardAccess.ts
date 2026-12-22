@@ -2,17 +2,19 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import type { StoreSource } from '../plugin.ts';
 import { requestState } from '../requests/requestState.ts';
-import type { MonitorStore } from '../store/MonitorStore.ts';
 import { deferredWrite } from '../store/deferredWrite.ts';
 import { storeOpener } from '../store/storeOpener.ts';
-import type { AccessRuleInput } from '../types.ts';
+import type { AccessDecision, AccessRuleInput } from '../types.ts';
 
-import type { UsageOutcome } from './AccessUsage.ts';
+import type { UsageClaim, UsageOutcome } from './AccessUsage.ts';
 import { DEFAULT_REFUSAL_MESSAGE } from './accessStatements.ts';
 import { hashToken, presentedToken } from './accessToken.ts';
 import { callerOf } from './callerOf.ts';
+import type { DependentRoutes } from './dependentRoutes.ts';
+import { checkDependentRoutes } from './dependentRoutes.ts';
 import type { GuardedParts } from './guardedParts.ts';
 import { partReader, routesToGuard } from './guardedParts.ts';
+import { scheduleLookups } from './hostLookups.ts';
 import type { RefusalReply } from './refusalReply.ts';
 import { blockedReply, overLimitReply } from './refusalReply.ts';
 
@@ -42,6 +44,16 @@ export interface AccessGuardOptions {
    */
   parts?: GuardedParts;
   /**
+   * The routes answered from others: `{ '/v1/report': [{ route: '/v1/items' }] }`.
+   *
+   * - The rules do not name them. A request is judged on every place its route
+   *   uses, and refused when one of them refuses it.
+   * - It counts once on each of them, or on none when a limit is reached.
+   * - It is kept under its own route.
+   * @default {} — each route is judged by itself
+   */
+  dependsOn?: DependentRoutes;
+  /**
    * What a refused client is told after the reason, such as where to ask for
    * more access, until the operator writes another text.
    * @default 'To use this service more, ask its operator.'
@@ -62,16 +74,12 @@ export interface AccessGuardOptions {
 const FLUSH_MS = 1000;
 
 /**
- * How often the host names of the rules are looked up again, in milliseconds.
- */
-const LOOKUP_MS = 5 * 60_000;
-
-/**
  * Judge every request of a scope by the access rules of the monitor store,
  * before it is answered.
  *
  * - A token, sent as `Authorization: Bearer <token>`, is judged by its own
- *   rule; any other request by its address, then by everyone's rule.
+ *   rule; any other request by the rule naming its address, else by the one
+ *   of everyone. That rule decides alone, and refuses what it does not allow.
  * - A blocked address is answered 403, a token refused 401, and a caller past
  *   a limit 429 with `retry-after`.
  * - A caller held to limits is told what is left, in `x-ratelimit-limit`,
@@ -92,7 +100,7 @@ export function guardAccess(
   fastify: FastifyInstance,
   options: AccessGuardOptions,
 ): void {
-  const { match, exempt, parts, initialRules = [] } = options;
+  const { match, exempt, parts, dependsOn = {}, initialRules = [] } = options;
   const { refusalMessage = DEFAULT_REFUSAL_MESSAGE } = options;
   const store = storeOpener(options.store);
   const routes = new Set<string>();
@@ -103,8 +111,14 @@ export function guardAccess(
   });
 
   fastify.addHook('onReady', async () => {
+    const dependents = new Set(Object.keys(dependsOn));
+    const named = new Set<string>();
+    for (const route of routes) if (!dependents.has(route)) named.add(route);
+    const guarded = routesToGuard(named, parts);
+    checkDependentRoutes(dependsOn, routes, guarded);
     const { access } = await store();
-    access.declareRoutes(routesToGuard(routes, parts), parts?.name);
+    access.dropRoutes(dependents);
+    access.declareRoutes(guarded, parts?.name);
     access.declareRefusalMessage(refusalMessage);
     access.rules.seed(initialRules, Date.now());
   });
@@ -137,17 +151,18 @@ export function guardAccess(
       const { url: route } = request.routeOptions;
       state.part = partOf(request);
       const token = presentedToken(request);
-      const decision = access.decide(
-        {
-          address: request.ip,
-          route,
-          part: state.part ?? undefined,
-          tokenHash: token === undefined ? undefined : await hashToken(token),
-        },
-        state.at,
-      );
-      const { address, rule, verdict, limits, namedPart } = decision;
-      state.ruleId = rule?.id ?? null;
+      const tokenHash =
+        token === undefined ? undefined : await hashToken(token);
+      const places = dependsOn[route ?? ''] ?? [
+        { route, part: state.part ?? undefined },
+      ];
+      const decisions: AccessDecision[] = [];
+      for (const place of places) {
+        const question = { address: request.ip, ...place, tokenHash };
+        decisions.push(access.decide(question, state.at));
+      }
+      const blocked = decisions.find(({ verdict }) => verdict === 'block');
+      state.ruleId = (blocked ?? decisions[0])?.rule?.id ?? null;
       if (exempt !== undefined && (await exempt(request))) return;
 
       const refuse = (refusal: RefusalReply) => {
@@ -158,14 +173,17 @@ export function guardAccess(
           .headers(refusal.headers)
           .send(refusal.body);
       };
-      const words = () => access.refusalWords(state.at);
-      if (rule === null || verdict === 'block') {
-        return refuse(blockedReply(decision, words()));
-      }
-      if (verdict === 'allow') return;
-      const caller = callerOf(rule, address, route ?? null, namedPart);
-      const outcome = access.usage.take(caller, limits, state.at);
+      const words = () => ({
+        ...access.refusalWords(state.at),
+        askedRoute: route,
+      });
+      if (blocked !== undefined) return refuse(blockedReply(blocked, words()));
+      const claims = claimsOf(decisions);
+      if (claims.length === 0) return;
+      const outcome = access.usage.take(claims, state.at);
       if (!outcome.allowed) {
+        const { decision } = outcome.claim;
+        state.ruleId = decision.rule?.id ?? null;
         const waitMs = outcome.endsAt - state.at;
         return refuse(overLimitReply(decision, outcome.limit, waitMs, words()));
       }
@@ -176,40 +194,21 @@ export function guardAccess(
 }
 
 /**
- * Look up the host names of the rules once the server is ready, then every
- * five minutes while it runs.
- * @param fastify - the scope
- * @param store - opens the store
+ * The limits a request counts against. Two places counted together are one.
+ * @param decisions - what the rules say of each place it uses, none refusing it
+ * @returns the callers it counts for, each once; none when nothing limits it
  */
-function scheduleLookups(
-  fastify: FastifyInstance,
-  store: () => Promise<MonitorStore>,
-): void {
-  let timer: NodeJS.Timeout | undefined;
-  let running: Promise<void> | undefined;
-  const refresh = () => {
-    running ??= (async () => {
-      try {
-        const { access } = await store();
-        await access.hosts.refresh();
-      } catch (error: unknown) {
-        fastify.log.warn(
-          { err: error },
-          'the host names of the access rules were not looked up; the next round tries again',
-        );
-      }
-    })().finally(() => {
-      running = undefined;
-    });
-  };
-  fastify.addHook('onReady', async () => {
-    refresh();
-    timer = setInterval(refresh, LOOKUP_MS).unref();
-  });
-  fastify.addHook('onClose', async () => {
-    clearInterval(timer);
-    await running;
-  });
+function claimsOf(
+  decisions: readonly AccessDecision[],
+): Array<UsageClaim & { decision: AccessDecision }> {
+  const claims = new Map<string, UsageClaim & { decision: AccessDecision }>();
+  for (const decision of decisions) {
+    const { rule, address, route, namedPart, verdict, limits } = decision;
+    if (rule === null || verdict !== 'limit') continue;
+    const caller = callerOf(rule, address, route, namedPart);
+    claims.set(caller, { caller, limits, decision });
+  }
+  return [...claims.values()];
 }
 
 /**

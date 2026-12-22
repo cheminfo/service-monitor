@@ -1,18 +1,25 @@
 import { expect, test } from 'vitest';
 
-import { linesOf, tokensOpening } from '../ruleLines.ts';
+import type { RouteRule } from '../../types.ts';
+import { linesOf, opensToToken, tokensOf } from '../ruleLines.ts';
 
 import {
   CARBON,
   EVERYONE,
   LAB,
+  NIGHTLY,
   PROTON,
-  TOKEN,
   WITH_PARTS,
 } from './accessFixtures.ts';
 
-const UNLIMITED = { policy: 'allow', limits: [] } as const;
-const REFUSED = { policy: 'block', limits: [] } as const;
+const UNLIMITED: Pick<RouteRule, 'policy' | 'limits'> = {
+  policy: 'allow',
+  limits: [],
+};
+const REFUSED: Pick<RouteRule, 'policy' | 'limits'> = {
+  policy: 'block',
+  limits: [],
+};
 const NN = { route: CARBON, part: 'nn' };
 
 test('the lines of a rule go from a part to its route, then to everything else', () => {
@@ -45,11 +52,29 @@ test('the lines of a rule go from a part to its route, then to everything else',
   ]);
 });
 
+test('a line for token holders only shows what it allows them', () => {
+  const held = {
+    ...NN,
+    policy: 'limit' as const,
+    tokenOnly: true,
+    limits: [{ requests: 10, windowMs: 60_000 }],
+  };
+  const routes: RouteRule[] = [{ route: null, part: null, ...REFUSED }, held];
+
+  expect(
+    linesOf({ kind: 'addresses', routes }, WITH_PARTS.routes)[0],
+  ).toStrictEqual({ ...NN, said: held, needsToken: true });
+  expect(opensToToken({ routes }, NN)).toBe(true);
+});
+
+test('the line that refuses every other route shows only when there is one', () => {
+  expect(routesOf(CARBON, PROTON)).toStrictEqual([CARBON, PROTON]);
+  expect(routesOf(CARBON)).toStrictEqual([CARBON, null]);
+  expect(routesOf()).toStrictEqual([null]);
+});
+
 test('a token opens a part a rule refuses by name, and not one it allows', () => {
-  const needing = (
-    kind: 'everyone' | 'token',
-    policy: typeof UNLIMITED | typeof REFUSED,
-  ) =>
+  const needing = (kind: 'everyone' | 'addresses', policy: typeof UNLIMITED) =>
     linesOf(
       { kind, routes: [{ ...NN, ...policy, limits: [] }] },
       WITH_PARTS.routes,
@@ -57,33 +82,91 @@ test('a token opens a part a rule refuses by name, and not one it allows', () =>
 
   expect(needing('everyone', REFUSED)).toBe(true);
   expect(needing('everyone', UNLIMITED)).toBe(false);
-  expect(needing('token', REFUSED)).toBe(false);
+  expect(needing('addresses', REFUSED)).toBe(true);
 });
 
-test('the tokens of a line are those usable there that allow it', () => {
-  const every = { route: null, part: null };
+test('the tokens of a line are those made for it, from its rule', () => {
   const rules = [
-    token(4, [{ ...every, ...UNLIMITED, limits: [] }]),
-    token(5, [
-      { ...every, ...UNLIMITED, limits: [] },
-      { ...NN, ...REFUSED, limits: [] },
-    ]),
-    token(6, [{ route: PROTON, part: null, ...UNLIMITED, limits: [] }]),
-    token(7, [{ ...NN, ...UNLIMITED, limits: [] }]),
+    made(5, LAB.id, 'nn'),
+    made(6, EVERYONE.id, 'nn'),
+    made(7, LAB.id, 'hose'),
+    made(8, LAB.id, 'nn'),
     LAB,
     EVERYONE,
   ];
-  const opening = (tokenIds: number[]) =>
-    tokensOpening({ tokenIds }, NN, rules).map(({ id }) => id);
 
-  expect(opening([4, 5, 6, 7])).toStrictEqual([4, 7]);
-  expect(opening([5, 7])).toStrictEqual([7]);
-  expect(opening([])).toStrictEqual([]);
+  expect(idsOf(tokensOf(LAB, NN, rules))).toStrictEqual([5, 8]);
+  expect(idsOf(tokensOf(EVERYONE, NN, rules))).toStrictEqual([6]);
   expect(
-    tokensOpening({ tokenIds: [5, 6] }, undefined, rules).map(({ id }) => id),
-  ).toStrictEqual([5, 6]);
+    idsOf(tokensOf(EVERYONE, { route: PROTON, part: 'nn' }, rules)),
+  ).toStrictEqual([]);
 });
 
-function token(id: number, routes: typeof TOKEN.routes) {
-  return { ...TOKEN, id, routes };
+test('a token is offered where its rule allows something there', () => {
+  const every = { route: null, part: null };
+  const route = { route: CARBON, part: null };
+  const opens = (routes: RouteRule[]) => opensToToken({ routes }, NN);
+
+  expect(opens([{ ...every, ...UNLIMITED }])).toBe(true);
+  expect(opens([{ ...every, ...REFUSED }])).toBe(false);
+  expect(
+    opens([
+      { ...every, ...REFUSED },
+      { ...route, ...UNLIMITED },
+    ]),
+  ).toBe(true);
+  // A line refusing the part only says that it needs a token.
+  expect(
+    opens([
+      { ...every, ...UNLIMITED },
+      { ...NN, ...REFUSED },
+    ]),
+  ).toBe(true);
+  expect(
+    opens([
+      { ...route, ...REFUSED },
+      { ...NN, ...REFUSED },
+    ]),
+  ).toBe(false);
+  expect(
+    opens([
+      { ...every, ...REFUSED },
+      { ...NN, ...UNLIMITED },
+    ]),
+  ).toBe(true);
+  expect(opens([{ route: PROTON, part: null, ...UNLIMITED }])).toBe(false);
+});
+
+function made(id: number, parentId: number, part: string) {
+  return {
+    ...NIGHTLY,
+    id,
+    parentId,
+    routes: [{ route: CARBON, part, ...UNLIMITED }],
+  };
+}
+
+function idsOf(tokens: ReadonlyArray<{ id: number }>) {
+  const ids: number[] = [];
+  for (const { id } of tokens) ids.push(id);
+  return ids;
+}
+
+/**
+ * The routes a rule shows a line for, when it allows some and refuses the
+ * others.
+ * @param named - the routes it allows
+ * @returns the routes of its lines, null for every other one
+ */
+function routesOf(...named: string[]): Array<string | null> {
+  const routes: RouteRule[] = [{ route: null, part: null, ...REFUSED }];
+  for (const route of named) routes.push({ route, part: null, ...UNLIMITED });
+  const shown: Array<string | null> = [];
+  for (const line of linesOf(
+    { kind: 'addresses', routes },
+    WITH_PARTS.routes,
+  )) {
+    if (line.part === null) shown.push(line.route);
+  }
+  return shown;
 }

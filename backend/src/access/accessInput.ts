@@ -2,8 +2,8 @@ import type {
   AccessPolicy,
   AccessRule,
   AccessRuleInput,
-  AccessRuleKind,
   AccessSettingsInput,
+  AccessTokenInput,
   RateLimit,
   RouteRule,
   RouteRuleInput,
@@ -37,10 +37,14 @@ export type CheckedRule = Pick<
   | 'expiresAt'
 >;
 
-const CARRIERS: Readonly<Record<AccessRuleKind, string>> = {
+/**
+ * A token as it is written: its label trimmed.
+ */
+export type CheckedToken = Required<AccessTokenInput>;
+
+const CARRIERS: Readonly<Record<AccessRuleInput['kind'], string>> = {
   everyone: 'The rule of everyone',
   addresses: 'A rule of addresses',
-  token: 'A token',
 };
 
 /**
@@ -48,14 +52,14 @@ const CARRIERS: Readonly<Record<AccessRuleKind, string>> = {
  *
  * - A range is kept as its network address and prefix, a host name in
  *   lowercase, and each once.
- * - Everyone's rule names any address, never ends, and covers every route.
+ * - Everyone's rule names any address and never ends.
+ * - A rule that says nothing of every route refuses what it does not name.
  * - The label and the note are trimmed.
  * @param input - what the operator wrote
  * @returns the rule, or the sentence that says what is wrong with it
  */
 export function checkRule(input: AccessRuleInput): CheckedRule | string {
-  const { kind, note = '', expiresAt = null } = input;
-  const { limitScope = kind === 'token' ? 'rule' : 'address' } = input;
+  const { kind, note = '', expiresAt = null, limitScope = 'address' } = input;
   const isEveryone = kind === 'everyone';
   const label = isEveryone ? EVERYONE : (input.label ?? '').trim();
   if (label === '') {
@@ -68,12 +72,6 @@ export function checkRule(input: AccessRuleInput): CheckedRule | string {
   }
   const routes = checkRoutes(input.routes);
   if (typeof routes === 'string') return routes;
-  if (routes.length === 0) {
-    return `${CARRIERS[kind]} covers at least one route.`;
-  }
-  if (isEveryone && routes[0]?.route !== null) {
-    return 'The rule of everyone covers every route.';
-  }
   return {
     kind,
     label,
@@ -83,6 +81,18 @@ export function checkRule(input: AccessRuleInput): CheckedRule | string {
     note: note.trim(),
     expiresAt: isEveryone ? null : expiresAt,
   };
+}
+
+/**
+ * Read a token an operator wrote: its label trimmed, and required.
+ * @param input - what the operator wrote
+ * @returns the token, or the sentence that says what is wrong with it
+ */
+export function checkToken(input: AccessTokenInput): CheckedToken | string {
+  const label = input.label.trim();
+  if (label === '') return 'A token needs a name saying whose it is.';
+  const { route, part, expiresAt = null } = input;
+  return { label, route, part, expiresAt };
 }
 
 /**
@@ -109,13 +119,14 @@ function checkAddresses(addresses: readonly string[]): string[] | string {
 
 /**
  * Read what a rule allows on each route: each route and each part once, the
- * one for every other route first, and each route before its parts.
+ * one for every other route first, and each route before its parts. Without
+ * that one, every other route is refused.
  * @param routes - what the operator wrote
  * @returns them, or the sentence that says what is wrong with them
  */
 function checkRoutes(routes: readonly RouteRuleInput[]): RouteRule[] | string {
   const checked = new Map<string, RouteRule>();
-  for (const { route, part: asked, policy, limits = [] } of routes) {
+  for (const { route, part: asked, policy, limits = [], ...rest } of routes) {
     const part = asked || null;
     if (route === null && part !== null) {
       return `"${part}" is a part of a route: say of which one.`;
@@ -125,7 +136,19 @@ function checkRoutes(routes: readonly RouteRuleInput[]): RouteRule[] | string {
     if (checked.has(key)) return `${name} is there twice.`;
     const settled = checkLimits(policy, limits, name);
     if (typeof settled === 'string') return settled;
-    checked.set(key, { route, part, policy, limits: settled });
+    const tokenOnly = rest.tokenOnly && part !== null && policy !== 'block';
+    checked.set(key, {
+      route,
+      part,
+      policy,
+      limits: settled,
+      ...(tokenOnly ? { tokenOnly } : {}),
+    });
+  }
+  const others = { route: null, part: null };
+  const key = routeKey(others.route, others.part);
+  if (!checked.has(key)) {
+    checked.set(key, { ...others, policy: 'block', limits: [] });
   }
   return [...checked.values()].toSorted(
     (a, b) =>

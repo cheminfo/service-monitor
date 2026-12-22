@@ -6,13 +6,18 @@ import type { AccessHost, AccessRuleView, GuardedRoute } from '../types.ts';
 
 import { RuleRows } from './RuleRows.tsx';
 import { windowsOf } from './limitDraft.ts';
+import { listedRules } from './listedRules.ts';
 import { routeNames } from './routeNames.ts';
 import type { EditedRule } from './ruleDraft.ts';
+import type { TokenLine } from './ruleLines.ts';
 
 /**
  * The rules, which one is charted, and what the reader may do with them.
  */
 export interface RulesTableProps {
+  /**
+   * Every rule, the tokens included: those stand under their rule.
+   */
   rules: readonly AccessRuleView[];
   hosts: readonly AccessHost[];
   /**
@@ -24,7 +29,7 @@ export interface RulesTableProps {
    */
   partName: string | null;
   /**
-   * The rule whose requests are charted.
+   * The rule or the token whose requests are charted.
    */
   selectedId: number | undefined;
   onSelect: (id: number | undefined) => void;
@@ -33,32 +38,50 @@ export interface RulesTableProps {
    */
   now: number;
   /**
-   * Open a rule to change it, or start a token for one of its lines.
+   * Open a rule to change it.
    * @default undefined — the rules are read, not changed
    */
   onEdit?: (edited: EditedRule) => void;
   /**
+   * Start a token for a line of a rule.
+   * @default undefined — the rules are read, not changed
+   */
+  onCreateToken?: (line: TokenLine) => void;
+  /**
+   * Read a token from the server, to copy it.
+   * @default undefined — none can be copied
+   */
+  onReadToken?: (token: AccessRuleView) => Promise<string>;
+  /**
+   * Disable a rule or a token, or enable it again.
+   * @default undefined — the rules are read, not changed
+   */
+  onDisable?: (rule: AccessRuleView, disabled: boolean) => void;
+  /**
+   * Remove a rule or a token.
    * @default undefined — the rules are read, not changed
    */
   onRemove?: (rule: AccessRuleView) => void;
 }
 
 /**
- * Every rule, in the order they are tried, a row for each route and each part
- * it names, a column for each window: the most requests served in it. A click on a rule's name charts its requests;
- * ArrowUp and ArrowDown move to the next one.
+ * Every rule, Everyone first and the others by name, a row for each route and
+ * each part it names, a column for each window: the most requests served in
+ * it. A click on a rule's name charts its requests; ArrowUp and ArrowDown move
+ * to the next one. The tokens stand under their rule's name.
  * @param props - See {@link RulesTableProps}.
  * @returns The table.
  */
 export function RulesTable(props: RulesTableProps) {
   const { rules, hosts, routes, partName, selectedId, onSelect, now } = props;
-  const { onEdit, onRemove } = props;
+  const { onEdit, onCreateToken, onReadToken, onDisable, onRemove } = props;
+  const shown = listedRules(rules);
   const containerRef = useDocumentListNavigation<HTMLDivElement>({
-    length: selectedId === undefined ? 0 : rules.length,
-    selectedIndex: rules.findIndex((rule) => rule.id === selectedId),
-    onSelect: (index) => onSelect(rules[index]?.id),
+    length: selectedId === undefined ? 0 : shown.length,
+    selectedIndex: shown.findIndex((rule) => rule.id === selectedId),
+    onSelect: (index) => onSelect(shown[index]?.id),
   });
-  const windows = windowsOf(rules);
+  const windows = windowsOf(shown);
   const paths: string[] = [];
   for (const { route } of routes) paths.push(route);
   const nameOf = routeNames(paths);
@@ -79,10 +102,10 @@ export function RulesTable(props: RulesTableProps) {
             <th className="monitor-table__count">Refused</th>
             <th className="monitor-table__count">Clients</th>
             <th>Last</th>
-            {onEdit !== undefined && <th />}
+            {onEdit !== undefined && <th className="monitor-rule__do" />}
           </tr>
         </thead>
-        {rules.map((rule) => (
+        {shown.map((rule) => (
           <RuleRows
             key={rule.id}
             rule={rule}
@@ -99,6 +122,9 @@ export function RulesTable(props: RulesTableProps) {
             }
             onSelect={onSelect}
             onEdit={onEdit}
+            onCreateToken={onCreateToken}
+            onReadToken={onReadToken}
+            onDisable={onDisable}
             onRemove={onRemove}
           />
         ))}

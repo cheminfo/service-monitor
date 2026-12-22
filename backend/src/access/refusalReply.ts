@@ -34,6 +34,11 @@ export interface RefusalWords {
    * What the parts of the routes are, such as `algorithm`.
    */
   partName: string;
+  /**
+   * The route the client asked for, when it depends on the one that refuses.
+   * @default undefined — the one that refuses
+   */
+  askedRoute?: string;
 }
 
 /**
@@ -112,23 +117,25 @@ function sentenceOf(
     return `${address} may not use ${route}: only the addresses this service knows and the holders of a token may.`;
   }
   if (refusal === 'tokenRefused') {
-    return `This token does not open ${route} from ${address}: it is unknown, has ended, or is for other addresses or routes.`;
+    return `This token does not open ${route} from ${address}: it is unknown, has ended, is disabled, or is not taken from this address.`;
   }
   return `Requests from ${address} to ${route} are refused.`;
 }
 
 /**
  * What a decision is about: the route, with its part when the rules treat it
- * apart.
+ * apart, and the route asked for when it depends on that one.
  * @param decision - the decision
  * @param words - the words of the answer
- * @returns it: `/v1/items with mode full`
+ * @returns it: `/v1/items with mode full (used by /v1/report)`
  */
 function placeOf(decision: AccessDecision, words: RefusalWords): string {
   const { route, part, namedPart, needsToken } = decision;
   if (route === null) return 'this route';
-  if (part === null || (namedPart === null && !needsToken)) return route;
-  return `${route} with ${words.partName} ${part}`;
+  const { partName, askedRoute = route } = words;
+  const isApart = part !== null && (namedPart !== null || needsToken);
+  const place = isApart ? `${route} with ${partName} ${part}` : route;
+  return askedRoute === route ? place : `${place} (used by ${askedRoute})`;
 }
 
 /**

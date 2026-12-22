@@ -3,7 +3,6 @@ import type {
   AccessCounts,
   AccessResponse,
   AccessRuleView,
-  RefusalsResponse,
 } from '../../types.ts';
 
 const MINUTE = 60_000;
@@ -28,6 +27,9 @@ const NONE: AccessCounts = {
 };
 
 const WRITTEN = {
+  parentId: null,
+  isTokenKept: false,
+  disabled: false,
   note: '',
   expiresAt: null,
   createdAt: NOW - DAY,
@@ -59,7 +61,6 @@ export const EVERYONE: AccessRuleView = {
   limitScope: 'address',
   counts: { ...NONE, requests: 1300, limited: 1200, addresses: 41 },
   usage: [],
-  tokenIds: [4],
 };
 
 /**
@@ -85,19 +86,18 @@ export const LAB: AccessRuleView = {
     lastAt: NOW - MINUTE,
   },
   usage: [],
-  tokenIds: [],
 };
 
 /**
- * A token from one address, held to 100 requests an hour on one route.
+ * One address, held to 100 requests an hour on one route, all together.
  */
-export const TOKEN: AccessRuleView = {
+export const ACME: AccessRuleView = {
   ...WRITTEN,
   id: 4,
-  kind: 'token',
+  kind: 'addresses',
   label: 'Acme',
   addresses: ['203.0.113.9/32'],
-  hint: 'wxyz',
+  hint: null,
   routes: [
     {
       route: PROTON,
@@ -119,11 +119,28 @@ export const TOKEN: AccessRuleView = {
       endsAt: NOW + HOUR / 2,
     },
   ],
-  tokenIds: [],
 };
 
 /**
- * A token, a laboratory and everyone, over two routes.
+ * A token of the laboratory, for the algorithm closed to the others.
+ */
+export const NIGHTLY: AccessRuleView = {
+  ...WRITTEN,
+  id: 5,
+  kind: 'token',
+  label: 'Nightly',
+  parentId: LAB.id,
+  addresses: LAB.addresses,
+  hint: 'abcd',
+  isTokenKept: true,
+  routes: [{ route: CARBON, part: 'nn', policy: 'allow', limits: [] }],
+  limitScope: 'address',
+  counts: { ...NONE, requests: 7, addresses: 1, lastAt: NOW - HOUR },
+  usage: [],
+};
+
+/**
+ * One address, a laboratory and everyone, over two routes.
  */
 export const ACCESS: AccessResponse = {
   from: NOW - 7 * DAY,
@@ -139,7 +156,7 @@ export const ACCESS: AccessResponse = {
     { route: CARBON, part: null, needsToken: false },
     { route: PROTON, part: null, needsToken: false },
   ],
-  rules: [TOKEN, LAB, EVERYONE],
+  rules: [ACME, LAB, EVERYONE],
   hosts: [
     {
       host: 'lab.example.org',
@@ -165,59 +182,34 @@ export const WITH_PARTS: AccessResponse = {
 };
 
 /**
- * The same, with a token that opens the algorithm closed to the others.
+ * The same, with a token of the laboratory and a disabled one of everyone.
  */
 export const WITH_TOKENS: AccessResponse = {
   ...WITH_PARTS,
   rules: [
-    TOKEN,
+    NIGHTLY,
     {
-      ...TOKEN,
-      id: 5,
-      label: 'Nightly',
+      ...NIGHTLY,
+      id: 6,
+      label: 'Course',
+      parentId: EVERYONE.id,
       addresses: [],
-      hint: 'abcd',
-      routes: [{ route: CARBON, part: 'nn', policy: 'allow', limits: [] }],
-      usage: [],
+      hint: 'efgh',
+      isTokenKept: false,
+      routes: [
+        {
+          route: CARBON,
+          part: 'nn',
+          policy: 'limit',
+          limits: [{ requests: 20, windowMs: DAY }],
+        },
+      ],
+      expiresAt: NOW + DAY,
+      disabled: true,
+      counts: NONE,
     },
-    { ...LAB, tokenIds: [5] },
-    { ...EVERYONE, tokenIds: [4, 5] },
-  ],
-};
-
-/**
- * Two addresses refused, one of them for two reasons.
- */
-export const REFUSALS: RefusalsResponse = {
-  from: NOW - 2 * HOUR,
-  to: NOW,
-  bucket: 'hour',
-  slots: [NOW - 2 * HOUR, NOW - HOUR],
-  totals: { requests: 1250, addresses: 2 },
-  byRefusal: [
-    { key: 'limit', counts: [200, 1000], requests: 1200 },
-    { key: 'blocked', counts: [50, 0], requests: 50 },
-  ],
-  addresses: [
-    {
-      address: '198.51.100.7',
-      ruleId: null,
-      refused: 1200,
-      byRefusal: { limit: 1200 },
-      served: 120,
-      busiestHour: 1000,
-      firstAt: NOW - 2 * HOUR,
-      lastAt: NOW - MINUTE,
-    },
-    {
-      address: '192.0.2.8',
-      ruleId: 3,
-      refused: 50,
-      byRefusal: { limit: 10, blocked: 40 },
-      served: 0,
-      busiestHour: 50,
-      firstAt: NOW - 2 * HOUR,
-      lastAt: NOW - 2 * HOUR,
-    },
+    ACME,
+    LAB,
+    EVERYONE,
   ],
 };

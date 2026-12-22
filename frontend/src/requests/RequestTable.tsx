@@ -1,4 +1,5 @@
-import { HTMLTable, Tag } from '@blueprintjs/core';
+import { HTMLTable, Icon, Tag } from '@blueprintjs/core';
+import type { ReactNode } from 'react';
 import { formatDuration } from 'react-cheminfo/core';
 
 import {
@@ -111,8 +112,12 @@ export function RequestTable(props: RequestTableProps) {
                 </Tag>{' '}
                 {request.ruleId !== null && (
                   <FilterLink
-                    text={`#${request.ruleId}`}
-                    title="Show this rule's requests alone"
+                    text={ruleText(request)}
+                    title={
+                      request.rule?.isToken
+                        ? "Show this token's requests alone"
+                        : "Show this rule's requests alone"
+                    }
                     onClick={onRule && (() => onRule(request.ruleId as number))}
                   />
                 )}
@@ -134,7 +139,7 @@ export function RequestTable(props: RequestTableProps) {
  * @returns The value.
  */
 function FilterLink(props: {
-  text: string;
+  text: ReactNode;
   title: string;
   onClick: (() => void) | undefined;
 }) {
@@ -149,5 +154,22 @@ function FilterLink(props: {
     >
       {text}
     </button>
+  );
+}
+
+/**
+ * Which rule decided a request, in its cell: its label, a key before a
+ * token's name, or its id once it was removed.
+ * @param request - the request
+ * @returns the words
+ */
+function ruleText(request: RequestEntry): ReactNode {
+  const { rule, ruleId } = request;
+  if (rule === null) return `#${ruleId}`;
+  if (!rule.isToken) return rule.label;
+  return (
+    <span className="monitor-nowrap">
+      <Icon icon="key" size={12} /> {rule.label}
+    </span>
   );
 }

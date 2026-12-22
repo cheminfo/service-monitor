@@ -120,7 +120,7 @@ export function dayOf(time: number): number {
 }
 
 /**
- * A request as the routes answer it.
+ * A request as the routes answer it, without the words of its rule.
  * @param row - the row
  * @returns the request
  */
@@ -136,6 +136,7 @@ export function entryOf(row: StoredRequestRow): RequestEntry {
     status: row.status,
     address: row.address,
     ruleId: row.ruleId,
+    rule: null,
     access: row.access as RequestAccess,
     refusal: row.refusal as RefusalReason | null,
     source: row.source === '' ? null : row.source,

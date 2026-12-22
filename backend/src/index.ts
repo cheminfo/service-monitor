@@ -62,8 +62,14 @@ export type { RequestRetention } from './requests/requestRetention.ts';
 export type { RequestQuery } from './requests/requestRows.ts';
 export { guardAccess } from './access/guardAccess.ts';
 export type { AccessGuardOptions } from './access/guardAccess.ts';
+export type {
+  DependentRoutes,
+  GuardedPlace,
+} from './access/dependentRoutes.ts';
 export type { GuardedPart, GuardedParts } from './access/guardedParts.ts';
 export { AccessRules } from './access/AccessRules.ts';
+export { registerAccessStatus } from './access/accessStatus.ts';
+export type { AccessStatusOptions } from './access/accessStatus.ts';
 export { parseRange } from './access/addressRange.ts';
 export { DEFAULT_REFUSAL_MESSAGE } from './access/accessStatements.ts';
 export { spellLimits } from './access/spellLimits.ts';

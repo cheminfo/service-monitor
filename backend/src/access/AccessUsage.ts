@@ -1,15 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite';
 
-import { TypedStatement } from '../store/TypedStatement.ts';
 import type { LimitUsage, RateLimit } from '../types.ts';
 
-/**
- * A row of `access_usage`, but its key.
- */
-interface UsageRow {
-  startedAt: number;
-  used: number;
-}
+import type { UsageRow } from './usageStatements.ts';
+import { prepareUsageStatements } from './usageStatements.ts';
 
 /**
  * The window running for a caller, and what it used.
@@ -24,9 +18,23 @@ interface UsageWindow extends UsageRow {
 }
 
 /**
+ * A caller a request counts for, and its limits.
+ */
+export interface UsageClaim {
+  /**
+   * Whose requests count together.
+   */
+  caller: string;
+  /**
+   * The limits, at least one.
+   */
+  limits: readonly RateLimit[];
+}
+
+/**
  * What became of a request held to limits.
  */
-export type UsageOutcome =
+export type UsageOutcome<T extends UsageClaim = UsageClaim> =
   | {
       allowed: true;
       /**
@@ -38,6 +46,10 @@ export type UsageOutcome =
     }
   | {
       allowed: false;
+      /**
+       * The claim whose limit is reached.
+       */
+      claim: T;
       /**
        * The limit reached; of several, the one whose window ends last.
        */
@@ -78,32 +90,32 @@ export class AccessUsage {
   }
 
   /**
-   * Count a request against every limit of its caller, or against none of
+   * Count a request against every limit of its callers, or against none of
    * them when one is reached.
-   * @param caller - whose requests count together
-   * @param limits - the limits, at least one
+   * @param claims - the callers it counts for, each once
    * @param now - the current instant, in unix milliseconds
    * @returns whether it is served, and the limit that says so
    */
-  take(
-    caller: string,
-    limits: readonly RateLimit[],
+  take<T extends UsageClaim>(
+    claims: readonly T[],
     now: number,
-  ): UsageOutcome {
+  ): UsageOutcome<T> {
     const windows: UsageWindow[] = [];
-    let reached: UsageOutcome | undefined;
-    let tightest: (UsageOutcome & { allowed: true }) | undefined;
-    for (const limit of limits) {
-      const window = this.#window(caller, limit.windowMs, now);
-      windows.push(window);
-      const endsAt = window.startedAt + limit.windowMs;
-      const remaining = limit.requests - window.used - 1;
-      if (remaining < 0) {
-        if (reached === undefined || endsAt > reached.endsAt) {
-          reached = { allowed: false, limit, endsAt };
+    let reached: UsageOutcome<T> | undefined;
+    let tightest: (UsageOutcome<T> & { allowed: true }) | undefined;
+    for (const claim of claims) {
+      for (const limit of claim.limits) {
+        const window = this.#window(claim.caller, limit.windowMs, now);
+        windows.push(window);
+        const endsAt = window.startedAt + limit.windowMs;
+        const remaining = limit.requests - window.used - 1;
+        if (remaining < 0) {
+          if (reached === undefined || endsAt > reached.endsAt) {
+            reached = { allowed: false, claim, limit, endsAt };
+          }
+        } else if (tightest === undefined || remaining < tightest.remaining) {
+          tightest = { allowed: true, limit, remaining, endsAt };
         }
-      } else if (tightest === undefined || remaining < tightest.remaining) {
-        tightest = { allowed: true, limit, remaining, endsAt };
       }
     }
     if (reached !== undefined) return reached;
@@ -214,36 +226,4 @@ export class AccessUsage {
 
 function keyOf(caller: string, windowMs: number): string {
   return `${caller} ${windowMs}`;
-}
-
-function prepareUsageStatements(database: DatabaseSync) {
-  return {
-    read: new TypedStatement<UsageRow>(
-      database.prepare(
-        'SELECT startedAt, used FROM access_usage WHERE caller = ? AND windowMs = ?',
-      ),
-    ),
-    // A window stored that had ended is replaced; one that started after ours
-    // had ended is left alone.
-    add: new TypedStatement<UsageRow>(
-      database.prepare(
-        `INSERT INTO access_usage (caller, windowMs, startedAt, used)
-         VALUES (?, ?, ?, ?)
-         ON CONFLICT DO UPDATE SET
-           used = CASE
-             WHEN startedAt + windowMs <= excluded.startedAt THEN excluded.used
-             WHEN excluded.startedAt + windowMs <= startedAt THEN used
-             ELSE used + excluded.used END,
-           startedAt = CASE
-             WHEN startedAt + windowMs <= excluded.startedAt
-             THEN excluded.startedAt ELSE startedAt END
-         RETURNING startedAt, used`,
-      ),
-    ),
-    prune: new TypedStatement<never>(
-      database.prepare(
-        'DELETE FROM access_usage WHERE startedAt + windowMs <= ?',
-      ),
-    ),
-  };
 }

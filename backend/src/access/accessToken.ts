@@ -30,8 +30,7 @@ export async function createToken(): Promise<{
 }
 
 /**
- * The hash a token is kept and looked up by. A token is random and long, so a
- * plain SHA-256 cannot be searched back.
+ * The hash a token is looked up by.
  * @param token - the token
  * @returns its SHA-256, in hexadecimal
  */

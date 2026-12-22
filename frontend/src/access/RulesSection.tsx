@@ -4,19 +4,16 @@ import { HelpIcon } from 'react-cheminfo/ui';
 
 import type { MonitorClient } from '../apiClient.ts';
 import type { PeriodBounds } from '../requests/period.ts';
-import type {
-  AccessResponse,
-  AccessRuleView,
-  CreatedAccessRule,
-} from '../types.ts';
+import type { AccessResponse, AccessRuleView } from '../types.ts';
 
-import { CreatedToken } from './CreatedToken.tsx';
 import { RemoveRule } from './RemoveRule.tsx';
 import { RuleDialog } from './RuleDialog.tsx';
 import { RuleRequests } from './RuleRequests.tsx';
 import { RulesTable } from './RulesTable.tsx';
+import { TokenDialog } from './TokenDialog.tsx';
 import type { AccessSelection } from './accessSelection.ts';
 import type { EditedRule } from './ruleDraft.ts';
+import type { TokenLine } from './ruleLines.ts';
 
 /**
  * The rules, and what their section shares with the rest of the panel.
@@ -34,14 +31,15 @@ export interface RulesSectionProps {
   edited: EditedRule | undefined;
   onEdit: (edited: EditedRule | undefined) => void;
   /**
-   * Called once a rule is added, changed or removed.
+   * Called once a rule or a token is added, changed or removed.
    */
   onChange: () => void;
 }
 
 /**
- * The rules: how many requests each lets through on each route, the requests
- * of the one picked, and the dialogs that add, change and remove one.
+ * The rules and their tokens: how many requests each lets through on each
+ * route, the requests of the one picked, and the dialogs that add, change and
+ * remove one.
  * @param props - See {@link RulesSectionProps}.
  * @returns The section.
  */
@@ -49,7 +47,7 @@ export function RulesSection(props: RulesSectionProps) {
   const { client, access, bounds, canManage, selection, onSelect } = props;
   const { edited, onEdit, onChange } = props;
   const { rules, routes, hosts, settings } = access;
-  const [created, setCreated] = useState<CreatedAccessRule>();
+  const [creating, setCreating] = useState<TokenLine>();
   const [removing, setRemoving] = useState<AccessRuleView>();
   const selectedId = selection?.kind === 'rule' ? selection.id : undefined;
   const selected = rules.find((rule) => rule.id === selectedId);
@@ -64,12 +62,16 @@ export function RulesSection(props: RulesSectionProps) {
               body: (
                 <>
                   <p>
-                    Read the list from the top: the first line that covers the
-                    request decides alone.
+                    One rule decides alone, and refuses what it does not allow.
                   </p>
                   <p>
-                    The tokens come first, then the addresses, the smallest
-                    range first, then Everyone.
+                    A valid token comes first, then the addresses, the smallest
+                    range first, then Everyone. A disabled rule is skipped. The
+                    table lists Everyone first, then the rules by name.
+                  </p>
+                  <p>
+                    A token opens one line that needs it, from the addresses of
+                    its rule and within its limits.
                   </p>
                 </>
               ),
@@ -85,13 +87,6 @@ export function RulesSection(props: RulesSectionProps) {
           />
         )}
       </div>
-      {created?.token !== undefined && (
-        <CreatedToken
-          label={created.label}
-          token={created.token}
-          onClose={() => setCreated(undefined)}
-        />
-      )}
       <RulesTable
         rules={rules}
         hosts={hosts}
@@ -103,12 +98,28 @@ export function RulesSection(props: RulesSectionProps) {
         }
         now={bounds.to}
         onEdit={canManage ? onEdit : undefined}
+        onCreateToken={canManage ? setCreating : undefined}
+        onReadToken={
+          canManage
+            ? ({ id }) => client.readToken(id).then(({ token }) => token)
+            : undefined
+        }
+        onDisable={
+          canManage
+            ? (rule, disabled) =>
+                void client.disableRule(rule.id, disabled).then(onChange)
+            : undefined
+        }
         onRemove={canManage ? setRemoving : undefined}
       />
       {selected !== undefined && (
         <RuleRequests
           client={client}
-          name={selected.label}
+          name={
+            selected.kind === 'token'
+              ? `The token ${selected.label}`
+              : selected.label
+          }
           ruleId={selected.id}
           bounds={bounds}
         />
@@ -121,8 +132,21 @@ export function RulesSection(props: RulesSectionProps) {
           onClose={() => onEdit(undefined)}
           onSave={async (input) => {
             if ('id' in edited) await client.changeRule(edited.id, input);
-            else setCreated(await client.addRule(input));
+            else await client.addRule(input);
             onChange();
+          }}
+        />
+      )}
+      {creating !== undefined && (
+        <TokenDialog
+          ruleLabel={creating.rule.label}
+          line={{ route: creating.route, part: creating.part }}
+          name={creating.name}
+          onClose={() => setCreating(undefined)}
+          onCreate={async (input) => {
+            const created = await client.addToken(creating.rule.id, input);
+            onChange();
+            return created;
           }}
         />
       )}
@@ -131,10 +155,9 @@ export function RulesSection(props: RulesSectionProps) {
           onClose={() => setRemoving(undefined)}
           onRemove={() => client.removeRule(removing.id).then(onChange)}
         >
-          Remove the rule of {removing.label}?{' '}
           {removing.kind === 'token'
-            ? 'A request carrying its token is then refused.'
-            : 'Its addresses then follow the next rule naming them, or Everyone.'}{' '}
+            ? `Remove the token of ${removing.label}? A request carrying it is then refused.`
+            : `Remove the rule of ${removing.label}? Its addresses then follow the next rule that names them, or Everyone, and its tokens go with it.`}{' '}
           Its past requests stay counted.
         </RemoveRule>
       )}

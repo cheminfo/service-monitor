@@ -1,17 +1,16 @@
 import { expect, test } from 'vitest';
 
-import type {
-  AccessResponse,
-  AccessRule,
-  CreatedAccessRule,
-} from '../types.ts';
+import { checkAddress } from '../access/accessCounts.ts';
+import { hashToken } from '../access/accessToken.ts';
+import type { MonitorStore } from '../store/MonitorStore.ts';
 
 import { openStore } from './fixtures.ts';
 import {
+  FULL,
   addRule,
   addToken,
   bearer,
-  everywhere,
+  checked,
   from,
   on,
   ruleEveryone,
@@ -20,186 +19,174 @@ import {
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
 const ITEMS = '/api/items/:id';
-const HEAVY = '/api/heavy';
+const LAB = ['203.0.113.0/24'];
 
-test('a token is served more than its address, and counted apart', async () => {
+test('a token opens its line from the addresses of its rule, within its limits', async () => {
   const store = await openStore();
-  ruleEveryone(store, everywhere([{ requests: 1, windowMs: MINUTE }]));
-  addRule(store, 'Bot', ['203.0.113.0/24'], 'block');
-  const { token } = await addToken(
-    store,
-    'Lab',
-    everywhere([
-      { requests: 3, windowMs: HOUR },
-      { requests: 100, windowMs: DAY },
-    ]),
-  );
-  const fastify = await serve(store);
-  const status = async (address: string, headers = {}) => {
-    const response = await fastify.inject(from(address, headers));
+  ruleEveryone(store, [on(null, 'allow')]);
+  const limits = [{ requests: 2, windowMs: HOUR }];
+  const lab = addRule(store, 'Lab', LAB, [
+    on(null, 'allow'),
+    on(ITEMS, limits),
+  ]);
+  const fastify = await serve(store, { parts: FULL });
+  const { token, rule } = await addToken(store, 'Alice', lab);
+  const status = async (
+    address: string,
+    headers = bearer(token),
+    url?: string,
+  ) => {
+    const response = await fastify.inject(from(address, headers, url));
     return response.statusCode;
   };
 
-  await expect(status('192.0.2.1')).resolves.toBe(200);
-  await expect(status('192.0.2.1')).resolves.toBe(429);
-
-  const served = await fastify.inject(from('192.0.2.1', bearer(token)));
-
-  expect(served.statusCode).toBe(200);
-  expect(served.headers).toMatchObject({
-    'x-ratelimit-limit': '3',
-    'x-ratelimit-remaining': '2',
-    'x-ratelimit-reset': '3600',
+  expect(rule).toMatchObject({
+    kind: 'token',
+    parentId: lab.id,
+    addresses: LAB,
+    limitScope: 'address',
+    expiresAt: null,
+    disabled: false,
+    routes: [{ route: ITEMS, part: 'full', policy: 'limit', limits }],
   });
-  // The token decides alone, even from a blocked range.
-  await expect(status('203.0.113.1')).resolves.toBe(403);
-  await expect(status('203.0.113.1', bearer(token))).resolves.toBe(200);
-  await expect(status('192.0.2.1', bearer(token))).resolves.toBe(200);
+  await expect(status('203.0.113.5', {})).resolves.toBe(401);
+  await expect(status('203.0.113.5')).resolves.toBe(200);
+  await expect(status('203.0.113.5')).resolves.toBe(200);
+  // Each address is counted alone, as its rule says.
+  await expect(status('203.0.113.6')).resolves.toBe(200);
 
-  const past = await fastify.inject(from('192.0.2.1', bearer(token)));
+  const past = await fastify.inject(from('203.0.113.5', bearer(token)));
 
   expect(past.statusCode).toBe(429);
-  expect(past.json()).toStrictEqual({
-    statusCode: 429,
-    error: 'Too Many Requests',
-    message:
-      'This token sent more than 3 requests every hour to /api/items/:id, so this request was not answered. Try again in 60 min. To use this service more, ask its operator.',
-    refusal: 'limit',
-  });
+  expect(past.json()).toMatchObject({ refusal: 'limit' });
+
+  // From elsewhere it is refused, on every route.
+  await expect(status('198.51.100.7')).resolves.toBe(401);
+  await expect(status('198.51.100.7', undefined, '/api/heavy')).resolves.toBe(
+    401,
+  );
+
+  // Its rule changed, it follows at once.
+  const blocked = [on(null, 'allow'), on(ITEMS, 'block')];
+  changeLab(store, lab.id, blocked);
+
+  await expect(status('203.0.113.6')).resolves.toBe(401);
+
+  changeLab(store, lab.id, [on(null, 'allow')]);
+
+  await expect(status('203.0.113.5')).resolves.toBe(200);
 });
 
-test('a token that is not known, has ended or is refused is answered 401', async () => {
+test('a token is refused when it, or its rule, has ended or is disabled', async () => {
   const store = await openStore();
-  const ended = await addToken(store, 'Ended', 'allow', {
-    expiresAt: Date.now() - 1,
+  const now = Date.now();
+  const lab = addRule(store, 'Lab', LAB, 'allow');
+  const old = addRule(store, 'Old', ['203.0.113.0/25'], 'allow', {
+    expiresAt: now - 1,
   });
-  const suspended = await addToken(store, 'Off', 'block');
-  const fastify = await serve(store);
-
-  for (const token of [ended.token, suspended.token, 'sat_unknown']) {
-    // eslint-disable-next-line no-await-in-loop -- one request after the other
-    const response = await fastify.inject(from('192.0.2.1', bearer(token)));
+  const shut = addRule(store, 'Shut', ['203.0.113.0/26'], 'allow');
+  const fastify = await serve(store, { parts: FULL });
+  const tokens = [
+    await addToken(store, 'Ended', lab, { expiresAt: now - 1 }),
+    await addToken(store, 'Off', lab),
+    await addToken(store, 'Of old', old),
+    await addToken(store, 'Of shut', shut),
+  ];
+  store.access.rules.disable(tokens[1]?.rule.id ?? 0, true, null, now);
+  store.access.rules.disable(shut.id, true, null, now);
+  const reasons: string[] = [];
+  for (const token of [...tokens.map(({ token }) => token), 'sat_unknown']) {
+    /* eslint-disable no-await-in-loop -- one request after the other */
+    const response = await fastify.inject(from('203.0.113.5', bearer(token)));
 
     expect(response.statusCode).toBe(401);
     expect(response.headers['www-authenticate']).toBe('Bearer');
-    expect(response.json()).toMatchObject({
-      refusal: 'tokenRefused',
+    expect(response.json()).toStrictEqual({
+      statusCode: 401,
+      error: 'Unauthorized',
       message:
-        'This token does not open /api/items/:id from 192.0.2.1: it is unknown, has ended, or is for other addresses or routes. To use this service more, ask its operator.',
+        'This token does not open /api/items/:id with mode full from 203.0.113.5: it is unknown, has ended, is disabled, or is not taken from this address. To use this service more, ask its operator.',
+      refusal: 'tokenRefused',
     });
+
+    reasons.push(await reasonOf(store, '203.0.113.5', token));
+    /* eslint-enable no-await-in-loop */
   }
 
+  expect(reasons).toStrictEqual([
+    'The token "Ended", or its rule, has ended.',
+    'The token "Off", or its rule, is disabled.',
+    'The token "Of old", or its rule, has ended.',
+    'The token "Of shut", or its rule, is disabled.',
+    'This token is not known.',
+  ]);
+
   // A header meant for the host is not one of our tokens.
-  const other = await fastify.inject(from('192.0.2.1', bearer('secret')));
+  const other = await fastify.inject(
+    from('203.0.113.5', bearer('secret'), '/api/items/7'),
+  );
 
   expect(other.statusCode).toBe(200);
+
+  store.access.rules.disable(shut.id, false, null, now);
+  const again = await fastify.inject(
+    from('203.0.113.5', bearer(tokens[3]?.token ?? '')),
+  );
+
+  expect(again.statusCode).toBe(200);
 });
 
-test('a token may be for some addresses and some routes alone', async () => {
+test('a rule naming the address more closely than the token’s rule keeps its refusal', async () => {
   const store = await openStore();
-  ruleEveryone(store, [on(null, 'allow'), on(HEAVY, 'block')]);
-  const { token } = await addToken(
+  const lab = addRule(store, 'Lab', LAB, 'allow');
+  addRule(
     store,
-    'Partner',
-    [on(HEAVY, [{ requests: 2, windowMs: DAY }])],
-    { addresses: ['198.51.100.0/24'], limitScope: 'address' },
+    'Kiosk',
+    ['203.0.113.5'],
+    [on(null, 'allow'), on(ITEMS, 'block')],
   );
-  const fastify = await serve(store);
-  const status = async (address: string, url?: string, sent = token) => {
-    const response = await fastify.inject(from(address, bearer(sent), url));
+  addRule(store, 'Office', ['203.0.113.6'], [on(null, 'allow')]);
+  addRule(store, 'Bots', ['198.51.100.0/24'], 'block');
+  const partner = addRule(store, 'Partner', ['198.51.100.7'], 'allow');
+  const fastify = await serve(store, { parts: FULL });
+  const { token } = await addToken(store, 'Alice', lab);
+  const ofPartner = await addToken(store, 'Bob', partner);
+  const status = async (address: string, sent = token) => {
+    const response = await fastify.inject(from(address, bearer(sent)));
     return response.statusCode;
   };
 
-  const without = await fastify.inject(from('198.51.100.1', {}, HEAVY));
-
-  expect(without.statusCode).toBe(403);
-  expect(without.json()).toMatchObject({ refusal: 'unlisted' });
-
-  await expect(status('198.51.100.1', HEAVY)).resolves.toBe(200);
-  await expect(status('198.51.100.1', HEAVY)).resolves.toBe(200);
-  await expect(status('198.51.100.1', HEAVY)).resolves.toBe(429);
-  // Each address is counted alone.
-  await expect(status('198.51.100.2', HEAVY)).resolves.toBe(200);
-  // From elsewhere the token is refused, on every route.
-  await expect(status('192.0.2.1', HEAVY)).resolves.toBe(401);
-  await expect(status('192.0.2.1')).resolves.toBe(401);
-  // A route the token does not cover follows the rule of its address.
-  await expect(status('198.51.100.1')).resolves.toBe(200);
-});
-
-test('the routes create, change, count and remove a token', async () => {
-  const store = await openStore();
-  const fastify = await serve(store);
-  const url = '/v1/monitor/access/rules';
-  const created = await fastify.inject({
-    method: 'POST',
-    url,
-    payload: {
-      kind: 'token',
-      label: 'Lab',
-      routes: [on(ITEMS, [{ requests: 10, windowMs: DAY }])],
-    },
-  });
-  const { token = '', ...rule } = created.json<CreatedAccessRule>();
-
-  expect(created.statusCode).toBe(201);
-  expect(created.headers['cache-control']).toBe('no-store');
-  expect(token).toMatch(/^sat_[\w-]{43}$/);
-  expect(rule).toMatchObject({
-    id: 2,
-    kind: 'token',
-    hint: token.slice(-4),
-    limitScope: 'rule',
-    changedBy: 'alice',
-  });
-
-  await fastify.inject(from('192.0.2.1', bearer(token)));
-  await fastify.inject(from('192.0.2.2', bearer(token)));
-
-  await expect
-    .poll(() => store.requests.page({ ruleId: 2 }).requests.length)
-    .toBe(2);
-
-  const answer = await fastify.inject('/v1/monitor/access');
-  const access = answer.json<AccessResponse>();
-
-  expect(answer.body).not.toContain(token);
-  expect(access.settings.partName).toBeNull();
-  expect(access.routes).toStrictEqual([
-    { route: HEAVY, part: null, needsToken: false },
-    { route: ITEMS, part: null, needsToken: false },
-  ]);
-  expect(access.rules[0]).toMatchObject({
-    label: 'Lab',
-    counts: { requests: 2, addresses: 2, blocked: 0 },
-    usage: [{ route: ITEMS, part: null, requests: 10, windowMs: DAY, used: 2 }],
-  });
-
-  const stats = await fastify.inject('/v1/monitor/requests/stats?ruleId=2');
-
-  expect(stats.json<{ totals: { requests: number } }>().totals.requests).toBe(
-    2,
+  await expect(status('203.0.113.5')).resolves.toBe(401);
+  await expect(reasonOf(store, '203.0.113.5', token)).resolves.toBe(
+    '"Kiosk" is refused, with a token too.',
   );
-
-  const changed = await fastify.inject({
-    method: 'PUT',
-    url: `${url}/2`,
-    payload: { kind: 'token', label: 'Lab', routes: everywhere('block') },
-  });
-
-  expect(changed.json<AccessRule>()).toMatchObject({
-    routes: [{ route: null, policy: 'block', limits: [] }],
-    hint: rule.hint,
-  });
-
-  const suspended = await fastify.inject(from('192.0.2.1', bearer(token)));
-
-  expect(suspended.statusCode).toBe(401);
-
-  const removed = await fastify.inject({ method: 'DELETE', url: `${url}/2` });
-  const again = await fastify.inject({ method: 'DELETE', url: `${url}/2` });
-
-  expect([removed.statusCode, again.statusCode]).toStrictEqual([204, 404]);
+  // A rule that says nothing of the route lets the token through.
+  await expect(status('203.0.113.6')).resolves.toBe(200);
+  // A rule less specific than the token's does not stop it.
+  await expect(status('198.51.100.7', ofPartner.token)).resolves.toBe(200);
 });
+
+function changeLab(
+  store: MonitorStore,
+  id: number,
+  routes: Array<ReturnType<typeof on>>,
+) {
+  const rule = checked({
+    kind: 'addresses',
+    label: 'Lab',
+    addresses: LAB,
+    routes,
+  });
+  store.access.rules.change(id, rule, null, Date.now());
+}
+
+async function reasonOf(store: MonitorStore, address: string, token: string) {
+  const tokenHash = await hashToken(token);
+  const said = checkAddress(store, address, Date.now(), tokenHash);
+  // A part said the same as its route is not listed apart.
+  const full =
+    said.routes.find(({ part }) => part === 'full') ??
+    said.routes.find(({ route }) => route === ITEMS);
+  return full?.reason ?? '';
+}

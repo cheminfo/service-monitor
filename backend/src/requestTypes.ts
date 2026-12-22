@@ -60,6 +60,11 @@ export interface RequestEntry {
    * The access rule that decided on it; null when none did.
    */
   ruleId: number | null;
+  /**
+   * The label of that rule, and whether it is a token's; null when none
+   * decided, or the rule was removed since.
+   */
+  rule: RequestRule | null;
   access: RequestAccess;
   /**
    * Why it was refused; null when it was served.
@@ -75,6 +80,14 @@ export interface RequestEntry {
    */
   detail: Record<string, unknown> | null;
   userAgent: string | null;
+}
+
+/**
+ * The rule that decided on a request, in words.
+ */
+export interface RequestRule {
+  label: string;
+  isToken: boolean;
 }
 
 /**

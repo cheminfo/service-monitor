@@ -11,9 +11,13 @@ import {
   hostRange,
   parseRange,
   rangeHolds,
-  rangesMeet,
 } from './addressRange.ts';
 import { routeKey } from './guardedParts.ts';
+
+/**
+ * Why a token is refused from an address.
+ */
+export type TokenProblem = 'unknown' | 'ended' | 'disabled' | 'otherAddress';
 
 /**
  * Every rule, as they were read together.
@@ -52,6 +56,7 @@ export class RuleSet {
   readonly #tokenParts: ReadonlySet<string>;
   readonly #ranges: Array<{ rule: AccessRule; range: ParsedRange }>;
   readonly #tokenRanges = new Map<number, ParsedRange[]>();
+  readonly #byId = new Map<number, AccessRule>();
 
   /**
    * Parse the rules.
@@ -68,13 +73,14 @@ export class RuleSet {
     const named: AccessRule[] = [];
     let everyone: AccessRule | undefined;
     for (const rule of rules.rules) {
+      this.#byId.set(rule.id, rule);
       if (rule.kind === 'everyone') everyone = rule;
       const parsed = rangesOf(rule.addresses, hosts);
       if (rule.kind === 'token') {
         this.#tokenRanges.set(rule.id, parsed);
         tokens.push(rule);
       }
-      if (rule.kind !== 'addresses') continue;
+      if (rule.kind !== 'addresses' || rule.disabled) continue;
       named.push(rule);
       for (const range of parsed) ranges.push({ rule, range });
     }
@@ -85,7 +91,11 @@ export class RuleSet {
     for (const { rule } of this.#ranges) addresses.add(rule);
     // A rule whose host names were not found yet has no range.
     for (const rule of named) addresses.add(rule);
-    this.ordered = [...tokens, ...addresses, everyone];
+    const disabled: AccessRule[] = [];
+    for (const rule of rules.rules) {
+      if (rule.kind === 'addresses' && rule.disabled) disabled.push(rule);
+    }
+    this.ordered = [...tokens, ...addresses, ...disabled, everyone];
   }
 
   /**
@@ -115,22 +125,27 @@ export class RuleSet {
   }
 
   /**
-   * The tokens that may be used from an address a rule names, and have not
-   * ended.
-   * @param rule - the rule
+   * Why a token is refused from an address, whatever the request asks.
+   *
+   * - It, or its rule, has ended or is disabled.
+   * - The address is not one of its rule's.
+   * @param token - the token's rule; undefined for a token not known
+   * @param address - the address, from `parseAddress`
    * @param now - the current instant, in unix milliseconds
-   * @returns the ids of their rules, by label; none for the rule of a token
+   * @returns the reason; undefined when it is accepted
    */
-  tokensFrom(rule: AccessRule, now: number): number[] {
-    const ids: number[] = [];
-    if (rule.kind === 'token') return ids;
-    for (const token of this.tokens.values()) {
-      if (hasEnded(token, now)) continue;
-      const isAnywhere =
-        rule.kind === 'everyone' || token.addresses.length === 0;
-      if (isAnywhere || this.#meets(rule, token)) ids.push(token.id);
-    }
-    return ids;
+  tokenProblem(
+    token: AccessRule | undefined,
+    address: ReturnType<typeof parseAddress>,
+    now: number,
+  ): TokenProblem | undefined {
+    if (token === undefined) return 'unknown';
+    const parent = this.#byId.get(token.parentId ?? -1);
+    if (parent === undefined) return 'unknown';
+    if (hasEnded(token, now) || hasEnded(parent, now)) return 'ended';
+    if (token.disabled || parent.disabled) return 'disabled';
+    if (!this.takesFrom(token, address)) return 'otherAddress';
+    return undefined;
   }
 
   /**
@@ -150,15 +165,6 @@ export class RuleSet {
     }
     return false;
   }
-
-  #meets(named: AccessRule, token: AccessRule): boolean {
-    const tokenRanges = this.#tokenRanges.get(token.id) ?? [];
-    for (const { rule, range } of this.#ranges) {
-      if (rule.id !== named.id) continue;
-      if (tokenRanges.some((one) => rangesMeet(one, range))) return true;
-    }
-    return false;
-  }
 }
 
 /**
@@ -172,8 +178,8 @@ export function hasEnded(rule: AccessRule, now: number): boolean {
 }
 
 /**
- * What a rule allows on a part that needs a token: a rule for addresses or for
- * everyone covers it only when it names it.
+ * What a rule allows on a part that needs a token: a rule covers it only when
+ * it names it, and not for token holders only. A token's rule always does.
  * @param rule - the rule
  * @param route - the route as declared
  * @param part - the part of the route
@@ -185,7 +191,7 @@ export function tokenPartRuleOf(
   part: string | null,
 ): RouteRule | undefined {
   const said = routeRuleOf(rule, route, part);
-  return rule.kind === 'token' || said?.part === part ? said : undefined;
+  return said?.part === part && !said.tokenOnly ? said : undefined;
 }
 
 /**

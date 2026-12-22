@@ -9,7 +9,8 @@ import { createMonitorClient } from '../../apiClient.ts';
 import type { AccessResponse } from '../../types.ts';
 import { AccessPanel } from '../AccessPanel.tsx';
 
-import { ACCESS, LAB, REFUSALS } from './accessFixtures.ts';
+import { ACCESS, LAB, NIGHTLY } from './accessFixtures.ts';
+import { REFUSALS } from './refusalFixtures.ts';
 
 /**
  * The panel, open on the rules and the refusals of the fixtures.
@@ -36,9 +37,11 @@ export async function openPanel(
     if (route === '/requests/stats') {
       return { slots: [], bucket: 'day', byAccess: [] };
     }
-    if (route === '/access/rules') {
-      return { ...LAB, kind: 'token', label: 'Acme', token: 'sat_secret' };
+    if (route === '/access/rules') return { ...LAB, id: 9, label: 'Acme' };
+    if (route.endsWith('/tokens')) {
+      return { ...NIGHTLY, id: 9, label: 'Course', token: 'sat_secret' };
     }
+    if (route.endsWith('/token')) return { token: 'sat_whole' };
     if (removal !== undefined) return refusal(409, removal);
     return {};
   });

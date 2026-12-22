@@ -73,7 +73,8 @@ export interface AccessResponse {
   routes: GuardedRoute[];
   /**
    * The rules, in the order they are tried: the tokens', the addresses', the
-   * most specific range first, then everyone's.
+   * most specific range first, then everyone's. A token is listed with its
+   * requests, as any rule.
    */
   rules: AccessRuleView[];
   /**
@@ -92,11 +93,13 @@ export interface AccessRuleView extends AccessRule {
    * the others.
    */
   usage: RouteUsage[];
-  /**
-   * The rules of the tokens that may be used from its addresses and have not
-   * ended, by id; empty for the rule of a token.
-   */
-  tokenIds: number[];
+}
+
+/**
+ * Whether a rule is skipped, as written by an operator.
+ */
+export interface AccessRuleStateInput {
+  disabled: boolean;
 }
 
 /**

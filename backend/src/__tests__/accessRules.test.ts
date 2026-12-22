@@ -1,6 +1,10 @@
 import { expect, test } from 'vitest';
 
-import { checkRefusalMessage, checkRule } from '../access/accessInput.ts';
+import {
+  checkRefusalMessage,
+  checkRule,
+  checkToken,
+} from '../access/accessInput.ts';
 import type { AccessRuleInput } from '../types.ts';
 
 import { openStore } from './fixtures.ts';
@@ -35,15 +39,17 @@ test('a rule is checked before it is written', () => {
   expect(problem({ label: ' ' })).toBe(
     'A rule of addresses needs a label saying whose it is.',
   );
-  expect(problem({ kind: 'token', label: ' ' })).toBe(
-    'A token needs a label saying whose it is.',
+  expect(checkToken({ label: ' ', route: '/a', part: 'full' })).toBe(
+    'A token needs a name saying whose it is.',
   );
-  expect(problem({ routes: [] })).toBe(
-    'A rule of addresses covers at least one route.',
-  );
-  expect(problem({ kind: 'everyone', routes: [on('/a', 'allow')] })).toBe(
-    'The rule of everyone covers every route.',
-  );
+  expect(
+    checkToken({ label: ' Alice ', route: '/a', part: 'full' }),
+  ).toStrictEqual({
+    label: 'Alice',
+    route: '/a',
+    part: 'full',
+    expiresAt: null,
+  });
   expect(problem({ routes: [on('/a', 'allow'), on('/a', 'block')] })).toBe(
     '/a is there twice.',
   );
@@ -101,9 +107,6 @@ test('a rule is settled: addresses once, limits and routes in order', () => {
     expiresAt: null,
   });
   expect(
-    checkRule({ kind: 'token', label: 'Lab', routes: everywhere('allow') }),
-  ).toMatchObject({ addresses: [], limitScope: 'rule' });
-  expect(
     checkRule({
       kind: 'everyone',
       label: 'x',
@@ -139,6 +142,9 @@ test('rules are added, changed and removed, one for each address', async () => {
     ...lab,
     id: 2,
     hint: null,
+    isTokenKept: false,
+    parentId: null,
+    disabled: false,
     createdAt: NOW,
     updatedAt: NOW,
     changedBy: 'alice',
@@ -153,22 +159,25 @@ test('rules are added, changed and removed, one for each address', async () => {
     ...block,
     id: 2,
     hint: null,
+    isTokenKept: false,
+    parentId: null,
+    disabled: false,
     createdAt: NOW,
     updatedAt: NOW + 1,
     changedBy: 'bob',
   });
 
   // A rule keeps its kind, and everyone's stays.
-  const token = checked({ kind: 'token', label: 'T', routes: block.routes });
+  const asEveryone = checked({ kind: 'everyone', routes: block.routes });
 
-  expect(access.rules.change(2, token, null, NOW)).toBeUndefined();
+  expect(access.rules.change(2, asEveryone, null, NOW)).toBeUndefined();
   expect(access.rules.remove(everyone?.id ?? 0)).toBe(false);
   expect(access.rules.remove(2)).toBe(true);
   expect(access.rules.remove(2)).toBe(false);
   expect(access.rules.list()).toHaveLength(1);
 });
 
-test('the most specific rule that covers the route and has not ended decides', async () => {
+test('the most specific rule that has not ended decides', async () => {
   const store = await openStore();
   ruleEveryone(store, [
     on(null, [
@@ -203,11 +212,11 @@ test('the most specific rule that covers the route and has not ended decides', a
     null,
     '"Library" is held to 100 requests every day, each address.',
   ]);
-  // The library's rule says nothing of this route: the campus's does.
+  // The library's rule does not allow this route; the campus's is not asked.
   expect(said('192.0.2.200', '/heavy', NOW)).toStrictEqual([
-    'allow',
-    null,
-    '"Campus" is served without limit.',
+    'block',
+    'blocked',
+    '"Library" is refused.',
   ]);
   expect(said('2001:db8::7', '/heavy')[0]).toBe('allow');
   expect(said('203.0.113.9', '/items')).toStrictEqual([

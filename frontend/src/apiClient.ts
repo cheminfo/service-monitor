@@ -10,8 +10,10 @@ import type {
   AccessRuleInput,
   AccessSettings,
   AccessSettingsInput,
+  AccessToken,
+  AccessTokenInput,
   AddressCheckResponse,
-  CreatedAccessRule,
+  CreatedAccessToken,
   HostMetrics,
   JobRequestResponse,
   JobsResponse,
@@ -131,9 +133,21 @@ export function createMonitorClient(
         `/access/decision?${searchOf({ address })}`,
       ),
     addRule: (input: AccessRuleInput) =>
-      request<CreatedAccessRule>('/access/rules', sending('POST', input)),
+      request<AccessRule>('/access/rules', sending('POST', input)),
+    addToken: (ruleId: number, input: AccessTokenInput) =>
+      request<CreatedAccessToken>(
+        `/access/rules/${ruleId}/tokens`,
+        sending('POST', input),
+      ),
+    readToken: (id: number) =>
+      request<AccessToken>(`/access/rules/${id}/token`),
     changeRule: (id: number, input: AccessRuleInput) =>
       request<AccessRule>(`/access/rules/${id}`, sending('PUT', input)),
+    disableRule: (id: number, disabled: boolean) =>
+      request<AccessRule>(
+        `/access/rules/${id}`,
+        sending('PATCH', { disabled }),
+      ),
     removeRule: (id: number) =>
       request<undefined>(`/access/rules/${id}`, { method: 'DELETE' }),
     changeAccessSettings: (settings: AccessSettingsInput) =>

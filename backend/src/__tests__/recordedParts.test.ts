@@ -6,7 +6,7 @@ import { statsPeriod } from '../requests/requestStatistics.ts';
 import type { RouteRuleInput } from '../types.ts';
 
 import { openStore } from './fixtures.ts';
-import { addToken, bearer, on } from './guardedServer.ts';
+import { addRule, addToken, bearer, on } from './guardedServer.ts';
 import { CLOSED, ITEMS, serveParts } from './partsServer.ts';
 
 const MINUTE = 60_000;
@@ -14,11 +14,16 @@ const MINUTE = 60_000;
 test('the operator sees the parts beside the routes, and each request with its part', async () => {
   const store = await openStore();
   const limits = [{ requests: 9, windowMs: MINUTE }];
-  const { token, rule } = await addToken(store, 'Customer', [
-    on(null, limits),
-    on(ITEMS, limits, 'full'),
-  ]);
+  const customer = addRule(
+    store,
+    'Customer',
+    ['203.0.113.0/24'],
+    [on(null, limits), on(ITEMS, limits, 'full')],
+    { limitScope: 'rule' },
+  );
   const { ask, fastify } = await serveParts(store, CLOSED);
+  const line = { route: ITEMS, part: 'full' };
+  const { token } = await addToken(store, 'Alice', customer, line);
   await ask('GET', undefined, bearer(token));
   await ask('POST', 'full', bearer(token));
   const wrong = await ask('GET', 'other');
@@ -33,16 +38,21 @@ test('the operator sees the parts beside the routes, and each request with its p
   expect(wrong.statusCode).toBe(400);
 
   const now = Date.now();
-  const view = viewRules(store, now - MINUTE, now, now).find(
-    (one) => one.id === rule.id,
-  );
+  const used: Record<string, unknown[]> = {};
+  for (const view of viewRules(store, now - MINUTE, now, now)) {
+    used[view.label] = view.usage.map(({ route, part, used }) => [
+      route,
+      part,
+      used,
+    ]);
+  }
 
-  expect(
-    view?.usage.map(({ route, part, used }) => [route, part, used]),
-  ).toStrictEqual([
-    [ITEMS, null, 1],
-    [ITEMS, 'full', 1],
-  ]);
+  // The token is counted apart from its rule.
+  expect(used).toStrictEqual({
+    Alice: [[ITEMS, 'full', 1]],
+    Customer: [[ITEMS, null, 1]],
+    Everyone: [],
+  });
 
   const asked = (query: { part?: string }) =>
     store.requests
@@ -93,10 +103,15 @@ test('a rule names a part once, and with its route', () => {
 });
 
 /**
- * The rule of a token, checked.
+ * A rule of addresses, checked.
  * @param routes - what it may do
  * @returns the rule, or what is wrong with it
  */
 function checkToken(routes: RouteRuleInput[]) {
-  return checkRule({ kind: 'token', label: 'Lab', routes });
+  return checkRule({
+    kind: 'addresses',
+    label: 'Lab',
+    addresses: ['192.0.2.1'],
+    routes,
+  });
 }

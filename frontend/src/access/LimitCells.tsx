@@ -11,7 +11,7 @@ import { NEEDS_TOKEN, POLICY_TAGS, usedOf } from './accessWords.ts';
  * after what is used of it when the rule's requests count together.
  * @param props - The rule, the route's row and the windows.
  * @param props.rule - The rule.
- * @param props.row - What it allows on the route; undefined for a part it leaves closed.
+ * @param props.row - What it allows on the route; undefined for a part that follows its route, with a token.
  * @param props.windows - The windows of the columns.
  * @param props.children - What stands beside the tag of a policy without limits.
  * @returns The cells; a single one for a policy without limits.
@@ -26,11 +26,12 @@ export function LimitCells(props: {
   if (row?.policy !== 'limit') {
     const { text, intent } =
       row === undefined ? NEEDS_TOKEN : POLICY_TAGS[row.policy];
+    const words = row?.tokenOnly ? `${text} with a token` : text;
     return (
       <td colSpan={windows.length}>
         <div className="monitor-rule__policy">
           <Tag minimal intent={intent}>
-            {text}
+            {words}
           </Tag>
           {children}
         </div>

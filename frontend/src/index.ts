@@ -28,6 +28,8 @@ export { RequestTable } from './requests/RequestTable.tsx';
 export type { RequestTableProps } from './requests/RequestTable.tsx';
 export { AccessPanel } from './access/AccessPanel.tsx';
 export type { AccessPanelProps } from './access/AccessPanel.tsx';
+export { AccessStatus } from './access/AccessStatus.tsx';
+export type { AccessStatusProps } from './access/AccessStatus.tsx';
 export type { LogFilters, LogPage, MonitorClient } from './apiClient.ts';
 export { LEVELS, LEVEL_INTENT } from './levels.ts';
 export type * from './types.ts';

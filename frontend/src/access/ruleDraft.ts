@@ -2,19 +2,19 @@ import type {
   AccessPolicy,
   AccessRule,
   AccessRuleInput,
-  AccessRuleKind,
   GuardedRoute,
   RateLimitScope,
   RouteRule,
   RouteRuleInput,
 } from '../types.ts';
 
+import { expiresAtOf } from './expiries.ts';
 import type { LimitDraft } from './limitDraft.ts';
 import { draftOfLimits, limitsOfDraft } from './limitDraft.ts';
 
 /**
  * What a row of the form allows: a policy, or `none` for one that follows
- * another, as `followedRow` says, else leaves what it names to the next rule.
+ * another, as `followedRow` says. The first row always has a policy.
  */
 export type RowPolicy = AccessPolicy | 'none';
 
@@ -34,6 +34,10 @@ export interface RouteDraft {
    * Whether the part needs a token.
    */
   needsToken: boolean;
+  /**
+   * Whether what it allows is for token holders only.
+   */
+  tokenOnly: boolean;
   policy: RowPolicy;
   limits: LimitDraft;
 }
@@ -42,7 +46,7 @@ export interface RouteDraft {
  * A rule as a form holds it.
  */
 export interface RuleDraft {
-  kind: AccessRuleKind;
+  kind: AccessRuleInput['kind'];
   label: string;
   /**
    * The ranges and host names, one a line.
@@ -61,11 +65,11 @@ export interface RuleDraft {
  * What a new rule starts from.
  */
 export interface NewRule {
-  kind: 'addresses' | 'token';
+  kind: 'addresses';
   addresses: string[];
   /**
-   * What it covers.
-   * @default undefined — every route, held to limits to type
+   * What it allows.
+   * @default undefined — nothing yet
    */
   routes?: RouteRule[];
 }
@@ -74,25 +78,6 @@ export interface NewRule {
  * The rule a form changes, or what a new one starts from.
  */
 export type EditedRule = AccessRule | NewRule;
-
-const HOUR = 3_600_000;
-const DAY = 24 * HOUR;
-
-/**
- * When a rule may end.
- */
-export const EXPIRIES: ReadonlyArray<{
-  value: string;
-  label: string;
-  ms: number;
-}> = [
-  { value: 'never', label: 'Never', ms: 0 },
-  { value: 'hour', label: 'In an hour', ms: HOUR },
-  { value: 'day', label: 'In a day', ms: DAY },
-  { value: 'week', label: 'In a week', ms: 7 * DAY },
-  { value: 'month', label: 'In 30 days', ms: 30 * DAY },
-  { value: 'year', label: 'In a year', ms: 365 * DAY },
-];
 
 /**
  * The fields a rule starts from: a row for every route, then one for each
@@ -106,25 +91,34 @@ export function draftOfRule(
   guarded: readonly GuardedRoute[],
 ): RuleDraft {
   const existing = 'id' in edited ? edited : undefined;
-  const { kind, addresses } = edited;
+  const { addresses } = edited;
+  const kind = edited.kind === 'everyone' ? 'everyone' : 'addresses';
   const every: RouteDraft = {
     route: null,
     part: null,
     needsToken: false,
-    policy: edited.routes === undefined ? 'limit' : 'none',
+    tokenOnly: false,
+    policy: 'block',
     limits: {},
   };
   const rows = new Map([[rowName(every), every]]);
   for (const one of guarded) {
-    rows.set(rowName(one), { ...one, policy: 'none', limits: {} });
+    rows.set(rowName(one), {
+      ...one,
+      tokenOnly: one.needsToken,
+      policy: 'none',
+      limits: {},
+    });
   }
-  for (const { route, part, policy, limits } of edited.routes ?? []) {
+  for (const said of edited.routes ?? []) {
+    const { route, part, policy, limits, tokenOnly = false } = said;
     const name = rowName({ route, part });
     const needsToken = rows.get(name)?.needsToken ?? false;
     rows.set(name, {
       route,
       part,
       needsToken,
+      tokenOnly: needsToken && (tokenOnly || policy === 'block'),
       policy,
       limits: draftOfLimits(limits),
     });
@@ -135,7 +129,7 @@ export function draftOfRule(
     label: existing?.label ?? '',
     addresses: addresses.join('\n'),
     routes,
-    limitScope: existing?.limitScope ?? (kind === 'token' ? 'rule' : 'address'),
+    limitScope: existing?.limitScope ?? 'address',
     expiry: existing?.expiresAt == null ? 'never' : 'keep',
     note: existing?.note ?? '',
   };
@@ -155,23 +149,28 @@ export function ruleOfDraft(
 ): AccessRuleInput | string {
   const { kind, label, addresses, limitScope, note, expiry } = draft;
   const routes: RouteRuleInput[] = [];
-  for (const { route, part, policy, limits: typed } of draft.routes) {
+  for (const row of draft.routes) {
+    const { route, part, policy, limits: typed, tokenOnly } = row;
     if (policy === 'none') continue;
     const limits = policy === 'limit' ? limitsOfDraft(typed) : [];
     if (typeof limits === 'string') return limits;
     if (policy === 'limit' && limits.length === 0) {
       return `Type a number of requests for ${rowName({ route, part })}.`;
     }
-    routes.push({ route, part, policy, limits });
+    routes.push({
+      route,
+      part,
+      policy,
+      limits,
+      ...(tokenOnly && policy !== 'block' ? { tokenOnly } : {}),
+    });
   }
-  if (routes.length === 0) return 'Say what the rule allows on one route.';
-  let expiresAt: number | null = null;
-  if (expiry === 'keep') {
-    expiresAt = 'id' in edited ? edited.expiresAt : null;
-  } else {
-    const ms = EXPIRIES.find((one) => one.value === expiry)?.ms ?? 0;
-    if (ms > 0) expiresAt = now + ms;
-  }
+  const expiresAt =
+    expiry === 'keep'
+      ? 'id' in edited
+        ? edited.expiresAt
+        : null
+      : expiresAtOf(expiry, now);
   return {
     kind,
     label,
@@ -181,56 +180,6 @@ export function ruleOfDraft(
     note,
     expiresAt,
   };
-}
-
-/**
- * Change one row of a form. A number typed holds the row to limits.
- * @param draft - the fields
- * @param row - the row's route and part
- * @param change - what is picked or typed
- * @returns the fields
- */
-export function changeRoute(
-  draft: RuleDraft,
-  row: Pick<RouteDraft, 'route' | 'part'>,
-  change: { policy: RowPolicy } | { windowMs: number; text: string },
-): RuleDraft {
-  const routes = [...draft.routes];
-  const name = rowName(row);
-  const index = routes.findIndex((one) => rowName(one) === name);
-  const known = routes[index];
-  if (known === undefined) return draft;
-  routes[index] =
-    'policy' in change
-      ? { ...known, policy: change.policy }
-      : {
-          ...known,
-          policy: 'limit',
-          limits: { ...known.limits, [change.windowMs]: change.text },
-        };
-  return { ...draft, routes };
-}
-
-/**
- * The row that decides for one without a policy of its own: a part follows its
- * route, and a route the first row.
- * @param draft - the fields
- * @param row - the row
- * @returns it; undefined when the rule says nothing of the row, as of a part that needs a token unless the rule is a token's
- */
-export function followedRow(
-  draft: RuleDraft,
-  row: RouteDraft,
-): RouteDraft | undefined {
-  if (row.route === null) return undefined;
-  if (row.needsToken && draft.kind !== 'token') return undefined;
-  let followed: RouteDraft | undefined;
-  for (const one of draft.routes) {
-    if (one.policy === 'none' || one.part !== null) continue;
-    if (one.route === null && followed === undefined) followed = one;
-    if (row.part !== null && one.route === row.route) followed = one;
-  }
-  return followed;
 }
 
 /**

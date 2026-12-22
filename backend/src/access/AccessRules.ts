@@ -80,6 +80,20 @@ export class AccessRules {
   }
 
   /**
+   * Forget routes a server no longer guards by themselves, such as those that
+   * now depend on others. A rule that names one loses its line, which would
+   * judge nothing.
+   * @param routes - the routes, as declared
+   */
+  dropRoutes(routes: Iterable<string>): void {
+    for (const route of routes) {
+      this.#statements.dropRoute.run(route);
+      this.#statements.dropLines.run(route);
+    }
+    this.#forget();
+  }
+
+  /**
    * What is said to a refused client.
    * @returns it
    */
@@ -142,6 +156,29 @@ export class AccessRules {
    */
   decide(question: AccessQuestion, now: number): AccessDecision {
     return decisionFor(this.#ruleSet(now), question, now);
+  }
+
+  /**
+   * The rule of a token, and why it is refused from an address.
+   * @param tokenHash - the hash of the token, from `hashToken`
+   * @param address - the address
+   * @param now - the current instant, in unix milliseconds
+   * @returns its rule, undefined for a token not known, and the reason, undefined when it is accepted
+   */
+  token(tokenHash: string, address: string, now: number) {
+    const rules = this.#ruleSet(now);
+    const rule = rules.tokens.get(tokenHash);
+    const problem = rules.tokenProblem(rule, parseAddress(address), now);
+    return { rule, problem };
+  }
+
+  /**
+   * A token itself, to be copied again.
+   * @param id - the id of its rule
+   * @returns it; null for one created before tokens were kept; undefined when no token has this id
+   */
+  keptToken(id: number): string | null | undefined {
+    return this.#statements.tokenById.get(id)?.token;
   }
 
   /**

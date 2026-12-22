@@ -3,20 +3,34 @@ import { tmpdir } from 'node:os';
 import Fastify from 'fastify';
 import { onTestFinished } from 'vitest';
 
-import { checkRule } from '../access/accessInput.ts';
+import { checkRule, checkToken } from '../access/accessInput.ts';
 import { createToken } from '../access/accessToken.ts';
 import type { AccessGuardOptions } from '../access/guardAccess.ts';
 import { guardAccess } from '../access/guardAccess.ts';
+import type { GuardedParts } from '../access/guardedParts.ts';
 import { serviceMonitorPlugin } from '../plugin.ts';
 import { recordRequests } from '../requests/recordRequests.ts';
 import { annotateRequest } from '../requests/requestState.ts';
 import type { MonitorStore } from '../store/MonitorStore.ts';
 import type {
   AccessPolicy,
+  AccessRule,
   AccessRuleInput,
+  AccessTokenInput,
   RateLimit,
   RouteRuleInput,
 } from '../types.ts';
+
+/**
+ * The part of `/api/items/:id` that needs a token: its `mode` is `full` when
+ * the query says `full=1`.
+ */
+export const FULL: GuardedParts = {
+  name: 'mode',
+  parts: [{ route: '/api/items/:id', part: 'full', needsToken: true }],
+  partOf: (request) =>
+    (request.query as { full?: string }).full === '1' ? 'full' : undefined,
+};
 
 /**
  * A ready instance whose `/api` routes are guarded and recorded, beside the
@@ -133,24 +147,31 @@ export function ruleEveryone(store: MonitorStore, routes: RouteRuleInput[]) {
 }
 
 /**
- * Write the rule of a new token to a store.
+ * Write a new token for a line of a rule. The line must be declared already:
+ * serve first.
  * @param store - the store
  * @param label - whose token it is
- * @param allowed - what it may do: on every route, or route by route
- * @param rest - the rest of the rule, as an operator writes it
+ * @param parent - its rule
+ * @param rest - its line, `/api/items/:id` with `full` unless said, and its end
  * @returns the token itself, and its rule
  */
 export async function addToken(
   store: MonitorStore,
   label: string,
-  allowed: AccessPolicy | RouteRuleInput[],
-  rest: Partial<AccessRuleInput> = {},
+  parent: Pick<AccessRule, 'id'>,
+  rest: Partial<AccessTokenInput> = {},
 ) {
-  const routes = typeof allowed === 'string' ? everywhere(allowed) : allowed;
-  const input = { kind: 'token', label, routes, ...rest } as const;
-  const { token, ...secret } = await createToken();
-  const rule = store.access.rules.add(checked(input), null, Date.now(), secret);
-  return { token, rule: written(rule) };
+  const input = { label, route: '/api/items/:id', part: 'full', ...rest };
+  const now = Date.now();
+  const rules = store.access.readAgain(now);
+  const secret = await createToken();
+  const rule = store.access.rules.addToken(
+    parent.id,
+    written(checkToken(input)),
+    (route, part) => rules.needsToken(route, part),
+    { changedBy: null, now, secret },
+  );
+  return { token: secret.token, rule: written(rule) };
 }
 
 /**

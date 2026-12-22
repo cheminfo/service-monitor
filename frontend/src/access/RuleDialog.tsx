@@ -83,17 +83,19 @@ export function RuleDialog(props: RuleDialogProps) {
           />
         </div>
         <h4 className="monitor-form__label">
-          The most requests served
+          What it allows
           <HelpIcon
             content={{
               title: 'Limits',
               body: (
                 <>
-                  <p>Every number of a row holds. A blank field is no limit.</p>
+                  <p>
+                    Every number of a line holds. A blank field is no limit.
+                  </p>
                   <p>
                     Each route is counted alone: 5 in 5 min is 5 on every one.
                     {partName !== null &&
-                      ` Each ${partName} counts with its route, unless its own row says otherwise.`}
+                      ` Each ${partName} counts with its route, unless its own line says otherwise.`}
                   </p>
                   <p>A window starts with the first request counted in it.</p>
                 </>
@@ -101,6 +103,10 @@ export function RuleDialog(props: RuleDialogProps) {
             }}
           />
         </h4>
+        <p className="monitor-form__words">
+          Everything is refused until a line allows it. A line follows the one
+          it is under, until it says something of its own.
+        </p>
         <RouteLimitsFields
           draft={draft}
           partName={partName}
@@ -130,6 +136,5 @@ export function RuleDialog(props: RuleDialogProps) {
 }
 
 function titleOf(edited: EditedRule): string {
-  if ('id' in edited) return `Change ${edited.label}`;
-  return edited.kind === 'token' ? 'Create a token' : 'Add a rule';
+  return 'id' in edited ? `Change ${edited.label}` : 'Add a rule';
 }

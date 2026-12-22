@@ -64,28 +64,32 @@ test('what a rule says of a part comes before what it says of its route', async 
   );
 });
 
-test('a token opens the part it names, and only that one', async () => {
+test('a token opens the part it was made for, and only that one', async () => {
   const store = await openStore();
-  ruleEveryone(store, [on(null, 'block')]);
-  const { token } = await addToken(store, 'Customer', [
-    on(ITEMS, 'allow', 'full'),
+  const { ask } = await serveParts(store, [
+    { route: ITEMS, part: 'quick', needsToken: true },
+    { route: ITEMS, part: 'full', needsToken: true },
   ]);
-  const { ask } = await serveParts(store);
+  const everyone = ruleEveryone(store, [on(null, 'allow')]);
+  const { token } = await addToken(store, 'Customer', everyone, {
+    route: ITEMS,
+    part: 'full',
+  });
 
   const full = await ask('POST', 'full', bearer(token));
   const quick = await ask('POST', 'quick', bearer(token));
 
-  expect([full.statusCode, quick.statusCode]).toStrictEqual([200, 403]);
+  expect([full.statusCode, quick.statusCode]).toStrictEqual([200, 401]);
 });
 
 test('a part that needs a token refuses the first request of any address without one', async () => {
   const store = await openStore();
   const network = addRule(store, 'Known', ['203.0.113.0/24'], 'allow');
-  const { token } = await addToken(store, 'Customer', 'allow');
-  const quickOnly = await addToken(store, 'Other', [
-    on(ITEMS, 'allow', 'quick'),
-  ]);
+  const elsewhere = addRule(store, 'Elsewhere', ['198.51.100.0/24'], 'allow');
   const { ask } = await serveParts(store, CLOSED);
+  const line = { route: ITEMS, part: 'full' };
+  const { token } = await addToken(store, 'Customer', network, line);
+  const other = await addToken(store, 'Other', elsewhere, line);
 
   const known = await ask('GET', 'full');
   const unknown = await ask('POST', 'full', {
@@ -93,7 +97,7 @@ test('a part that needs a token refuses the first request of any address without
   });
   const quick = await ask('GET', 'quick');
   const customer = await ask('GET', 'full', bearer(token));
-  const other = await ask('GET', 'full', bearer(quickOnly.token));
+  const otherAnswer = await ask('GET', 'full', bearer(other.token));
   const wrong = await ask('GET', 'full', bearer('sat_unknown'));
 
   expect(known.statusCode).toBe(401);
@@ -106,7 +110,9 @@ test('a part that needs a token refuses the first request of any address without
     refusal: 'unlisted',
   });
   expect([unknown.statusCode, quick.statusCode]).toStrictEqual([401, 200]);
-  expect([customer.statusCode, other.statusCode]).toStrictEqual([200, 401]);
+  expect([customer.statusCode, otherAnswer.statusCode]).toStrictEqual([
+    200, 401,
+  ]);
   expect(wrong.json()).toMatchObject({ refusal: 'tokenRefused' });
 
   const said = checkAddress(store, '203.0.113.5', Date.now());
@@ -145,13 +151,13 @@ test('a rule that names a part opens it without a token; one that names its rout
     return reply.statusCode;
   };
 
-  // The rule of 198.51.100.7 says nothing of the part, so everyone's decides.
-  await expect(statusFrom('198.51.100.7')).resolves.toBe(200);
+  await expect(statusFrom('192.0.2.1')).resolves.toBe(200);
+  await expect(statusFrom('198.51.100.7')).resolves.toBe(401);
   await expect(statusFrom('203.0.113.5')).resolves.toBe(401);
 
   ruleEveryone(store, [on(null, 'allow')]);
 
-  await expect(statusFrom('198.51.100.7')).resolves.toBe(401);
+  await expect(statusFrom('192.0.2.1')).resolves.toBe(401);
 });
 
 test('a part of a route the scope does not have stops the server', async () => {

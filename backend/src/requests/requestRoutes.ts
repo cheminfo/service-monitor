@@ -8,6 +8,7 @@ import type {
   RequestAddress,
   RequestAddressesResponse,
   RequestBucket,
+  RequestRule,
   RequestStatsResponse,
   RequestsResponse,
 } from '../requestTypes.ts';
@@ -85,10 +86,18 @@ export function registerRequestRoutes(
     async (request): Promise<RequestsResponse> => {
       const { address, ...query } = request.query;
       const opened = await store();
-      return opened.requests.page({
+      const page = opened.requests.page({
         ...query,
         address: address === undefined ? undefined : canonical(address),
       });
+      const rules = new Map<number, RequestRule>();
+      for (const { id, label, kind } of opened.access.rules.list()) {
+        rules.set(id, { label, isToken: kind === 'token' });
+      }
+      for (const entry of page.requests) {
+        if (entry.ruleId !== null) entry.rule = rules.get(entry.ruleId) ?? null;
+      }
+      return page;
     },
   );
 

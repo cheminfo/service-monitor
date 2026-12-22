@@ -38,6 +38,7 @@ test('a page of requests is read the newest first, by filter', async () => {
     status: 200,
     address: '192.0.2.1',
     ruleId: null,
+    rule: null,
     access: 'allowed',
     refusal: null,
     source: 'cache',

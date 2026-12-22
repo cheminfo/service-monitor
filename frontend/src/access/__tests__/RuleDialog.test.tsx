@@ -30,53 +30,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test('a token is created for an address, with limits of its own on each route, and shown once', async () => {
-  const { host, changed } = await openPanel();
-  click(host.querySelector('[aria-label="Create a token for Everyone"]'));
-  await advance();
-  typeInto(document.querySelector('#rule-label'), 'Acme');
-  typeInto(document.querySelector('#rule-addresses'), '203.0.113.9');
-  pick(selectOf('What every route may be sent'), 'block');
-  pick(selectOf('What carbon may be sent'), 'allow');
-  typeInto(fieldOf('Requests of proton in 1 min'), '50');
-  typeInto(fieldOf('Requests of proton in 30 days'), '5000');
-  click(byText(document, 'button', 'Save'));
-  await advance();
-
-  expect(changed).toStrictEqual([
-    {
-      method: 'POST',
-      route: '/access/rules',
-      body: {
-        kind: 'token',
-        label: 'Acme',
-        addresses: ['203.0.113.9'],
-        routes: [
-          { route: null, part: null, policy: 'block', limits: [] },
-          { route: CARBON, part: null, policy: 'allow', limits: [] },
-          {
-            route: PROTON,
-            part: null,
-            policy: 'limit',
-            limits: [
-              { requests: 50, windowMs: MINUTE },
-              { requests: 5000, windowMs: 30 * DAY },
-            ],
-          },
-        ],
-        limitScope: 'rule',
-        note: '',
-        expiresAt: null,
-      },
-    },
-  ]);
-  expect(textsOf(host, '.monitor-token')).toStrictEqual(['sat_secret']);
-
-  click(byText(host, 'button', 'Done'));
-
-  expect(textsOf(host, '.monitor-token')).toStrictEqual([]);
-});
-
 test('the rule of everyone is changed on one route, and offers neither a name nor a removal', async () => {
   const { host, changed } = await openPanel();
 
@@ -88,8 +41,15 @@ test('the rule of everyone is changed on one route, and offers neither a name no
   expect(document.querySelector('#rule-label')).toBeNull();
   expect(
     textsOf(selectOf('What every route may be sent'), 'option'),
-  ).toStrictEqual(['At most', 'Unlimited', 'Refused']);
-  expect(fieldOf('Requests of proton in 5 min')?.placeholder).toBe('5');
+  ).toStrictEqual(['Refused', 'At most', 'Unlimited']);
+  expect(fieldOf('Requests of proton in 5 min')).toBeNull();
+
+  pick(selectOf('What proton may be sent'), 'limit');
+
+  expect([
+    fieldOf('Requests of proton in 5 min')?.value,
+    fieldOf('Requests of proton in 24 h')?.value,
+  ]).toStrictEqual(['5', '20']);
 
   typeInto(fieldOf('Requests of proton in 5 min'), '2');
   click(byText(document, 'button', 'Save'));
@@ -117,7 +77,10 @@ test('the rule of everyone is changed on one route, and offers neither a name no
             route: PROTON,
             part: null,
             policy: 'limit',
-            limits: [{ requests: 2, windowMs: 5 * MINUTE }],
+            limits: [
+              { requests: 2, windowMs: 5 * MINUTE },
+              { requests: 20, windowMs: DAY },
+            ],
           },
         ],
         limitScope: 'address',
@@ -128,10 +91,42 @@ test('the rule of everyone is changed on one route, and offers neither a name no
   ]);
 });
 
+test('a new rule refuses everything until a line allows it', async () => {
+  const { host, changed } = await openPanel({ access: WITH_PARTS });
+  click(byText(host, 'button', 'Add addresses'));
+  await advance();
+
+  expect([
+    pickedOf('every route'),
+    pickedOf('carbon'),
+    pickedOf('carbon nn'),
+    pickedOf('proton'),
+  ]).toStrictEqual([
+    'Refused',
+    'As every route',
+    'With a token, as every route',
+    'As every route',
+  ]);
+
+  pick(selectOf('What carbon may be sent'), 'allow');
+  typeInto(document.querySelector('#rule-label'), 'Course');
+  typeInto(document.querySelector('#rule-addresses'), '198.51.100.7');
+  click(byText(document, 'button', 'Save'));
+  await advance();
+
+  expect(changed[0]?.body).toMatchObject({
+    routes: [
+      { route: null, part: null, policy: 'block' },
+      { route: CARBON, part: null, policy: 'allow' },
+    ],
+  });
+});
+
 test('a limit that is not a number keeps the dialog open and sends nothing', async () => {
   const { host, changed } = await openPanel();
   click(byText(host, 'button', 'Add addresses'));
   await advance();
+  pick(selectOf('What every route may be sent'), 'limit');
   typeInto(fieldOf('Requests of every route in 1 h'), 'many');
   click(byText(document, 'button', 'Save'));
   await advance();
@@ -160,14 +155,26 @@ test('a rule is removed only once confirmed, and a refusal is said', async () =>
   );
 });
 
-test('an algorithm has a row of its own, closed until the rule names it', async () => {
+test('the limits are a tree, where a line follows the one it is under', async () => {
   const { host, changed } = await openPanel({ access: WITH_PARTS });
   click(host.querySelector('[aria-label="Change Lab"]'));
   await advance();
 
   expect(
     textsOf(document, '.monitor-limits thead th').slice(0, 3),
-  ).toStrictEqual(['Route', 'Algorithm', 'May send']);
+  ).toStrictEqual(['Route and algorithm', 'May send', 'Requests in']);
+  expect(textsOf(document, '.monitor-limits tbody th')).toStrictEqual([
+    'Every route',
+    'carbon',
+    'hose',
+    'nn',
+    'proton',
+  ]);
+  expect(textsOf(document, '.monitor-limits__words')).toStrictEqual([
+    'unlimited',
+    'unlimited',
+    'unlimited',
+  ]);
 
   expect([
     pickedOf('every route'),
@@ -178,9 +185,29 @@ test('an algorithm has a row of its own, closed until the rule names it', async 
     'Unlimited',
     'As every route',
     'As every route',
-    'Needs a token',
+    'With a token, as every route',
   ]);
 
+  expect(
+    textsOf(selectOf('What carbon nn may be sent'), 'option'),
+  ).toStrictEqual([
+    'With a token, as every route',
+    'With a token, at most',
+    'With a token, unlimited',
+    'Without a token, at most',
+    'Without a token, unlimited',
+  ]);
+
+  pick(selectOf('What carbon may be sent'), 'block');
+
+  expect(pickedOf('carbon hose')).toBe('As carbon');
+  expect(textsOf(document, '.monitor-limits__words')).toStrictEqual([
+    'refused',
+    'refused',
+  ]);
+
+  pick(selectOf('What carbon may be sent'), 'none');
+  pick(selectOf('What carbon nn may be sent'), 'token-limit');
   typeInto(fieldOf('Requests of carbon nn in 1 min'), '10');
   click(byText(document, 'button', 'Save'));
   await advance();
@@ -193,6 +220,7 @@ test('an algorithm has a row of its own, closed until the rule names it', async 
         part: 'nn',
         policy: 'limit',
         limits: [{ requests: 10, windowMs: MINUTE }],
+        tokenOnly: true,
       },
       { route: PROTON, part: null, policy: 'block' },
     ],

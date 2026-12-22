@@ -17,7 +17,8 @@ export interface GuardedPart {
   /**
    * Whether it needs a token from the first request.
    *
-   * - A token opens it when its rule covers it, "every route" included.
+   * - A token made for it opens it, from the addresses of the token's rule
+   *   and within that rule's limits.
    * - A rule for addresses or for everyone opens it only when it names it.
    * - Any other request is answered 401, a database written before included.
    * @default false
@@ -48,8 +49,8 @@ export interface GuardedParts {
 }
 
 /**
- * The routes of a scope, then the parts of them.
- * @param urls - the routes registered, as declared
+ * The routes of a scope the rules name, then the parts of them.
+ * @param urls - those routes, as declared
  * @param guarded - the parts
  * @returns them, to declare to the store
  * @throws {Error} When a part is of a route the scope does not have, which would leave it open.

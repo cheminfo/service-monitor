@@ -2,19 +2,14 @@ import { Button, Callout } from '@blueprintjs/core';
 import { useCopyToClipboard } from 'react-cheminfo/ui';
 
 /**
- * A token just created, to copy before it is gone.
- * @param props - The token, and what puts it away.
+ * A token just created, to copy.
+ * @param props - The token.
  * @param props.label - Whose it is.
  * @param props.token - The token itself.
- * @param props.onClose - Called when the reader is done with it.
  * @returns The token, and how it is sent.
  */
-export function CreatedToken(props: {
-  label: string;
-  token: string;
-  onClose: () => void;
-}) {
-  const { label, token, onClose } = props;
+export function CreatedToken(props: { label: string; token: string }) {
+  const { label, token } = props;
   const { copied, failed, copy } = useCopyToClipboard();
   return (
     <Callout
@@ -23,7 +18,7 @@ export function CreatedToken(props: {
       title={`The token of ${label}`}
       data-testid="monitor-created-token"
     >
-      <p>Copy it now: it is not shown again.</p>
+      <p>The list of tokens under the rule copies it again.</p>
       <p>
         <code className="monitor-token">{token}</code>
       </p>
@@ -41,8 +36,7 @@ export function CreatedToken(props: {
         icon={copied ? 'tick' : 'clipboard'}
         text={copied ? 'Copied' : 'Copy'}
         onClick={() => void copy(token)}
-      />{' '}
-      <Button size="small" variant="minimal" text="Done" onClick={onClose} />
+      />
     </Callout>
   );
 }
