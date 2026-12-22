@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-frontend-v0.5.0...service-monitor-frontend-v0.6.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* let a token open one line of a rule, and tell a client what it may send
+
+### Features
+
+* keep the head of the access tables in sight while the page scrolls ([f18f1ce](https://github.com/cheminfo/service-monitor/commit/f18f1ce582d7df2e2cb685ad048bf9d25cfa4fc2))
+* let a token open one line of a rule, and tell a client what it may send ([c1ef845](https://github.com/cheminfo/service-monitor/commit/c1ef8456cf1abb69596a62b500336f086a78e3d4))
+
 ## [0.5.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-frontend-v0.4.0...service-monitor-frontend-v0.5.0) (2026-12-20)
 
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.7.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-backend-v0.6.0...service-monitor-backend-v0.7.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* let a token open one line of a rule, and tell a client what it may send
+
+### Features
+
+* let a token open one line of a rule, and tell a client what it may send ([c1ef845](https://github.com/cheminfo/service-monitor/commit/c1ef8456cf1abb69596a62b500336f086a78e3d4))
+
 ## [0.6.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-backend-v0.5.0...service-monitor-backend-v0.6.0) (2026-12-20)
 
 
