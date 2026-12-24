@@ -165,6 +165,34 @@ each SQLite database with its write-ahead log, and each folder of its
 `logs` with the first day and the last write. It is measured behind the
 readings, at most once a minute, and less often when it takes long.
 
+### Health of the server
+
+`registerServerHealth` answers `GET /health`, one address for two readers:
+
+- **The probe of a container** sends no token and gets `{ "status": "ok" }`.
+  Nothing is read, so a slow store never fails a probe.
+- **A script that watches several servers** sends the token and gets the
+  processor, the memory, the disk, the processes, what the data directory
+  holds, and the requests of the last hour and the last day.
+
+```ts
+registerServerHealth(fastify, {
+  store,
+  token: process.env.MONITOR_TOKEN,
+  dataDirectory: 'data',
+});
+```
+
+```sh
+curl -H "Authorization: Bearer $MONITOR_TOKEN" https://<site>/health
+```
+
+- With the token, `status` is `ok`, `warning` or `error`, the worst of the
+  `checks`. The answer is a 200 in all three cases.
+- The token reads the health and nothing else: no line, no address, no request.
+- Another token gets a 401, and so does any token when none is set.
+- Register it at the root, and no other `/health` route beside it.
+
 ### Jobs
 
 ```ts

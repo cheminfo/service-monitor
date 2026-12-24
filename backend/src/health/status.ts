@@ -1,4 +1,5 @@
 import { readDataUsage } from '../host/dataUsage.ts';
+import type { HostReader } from '../host/hostMetrics.ts';
 import { readHostMetrics } from '../host/hostMetrics.ts';
 import type { MonitorStore } from '../store/MonitorStore.ts';
 import type {
@@ -68,11 +69,13 @@ export interface MonitorStatusOptions {
  * host's own checks, and the errors of the last hour.
  * @param store - the store the processes and the lines are read from
  * @param options - where the data lives, and what is expected
+ * @param reader - who reads the processor; the monitor page by default
  * @returns the status, its checks the worst first
  */
 export async function readMonitorStatus(
   store: MonitorStore,
   options: MonitorStatusOptions = {},
+  reader?: HostReader,
 ): Promise<MonitorStatus> {
   const { dataDirectory, expectedRoles, mainRole, checks } = options;
   // Never the working directory by default: it holds node_modules.
@@ -81,7 +84,7 @@ export async function readMonitorStatus(
       ? undefined
       : await readDataUsage(dataDirectory);
   const readAt = Date.now();
-  const host = readHostMetrics(dataDirectory ?? process.cwd());
+  const host = readHostMetrics(dataDirectory ?? process.cwd(), reader);
   const processes = store.readProcesses(readAt);
   const jobs = store.jobs.read();
   const errors = store.countRecentLogs('error', readAt - HOUR);

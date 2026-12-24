@@ -12,6 +12,7 @@ export type * from './accessRuleTypes.ts';
 export type * from './accessTypes.ts';
 export type * from './accessStatusTypes.ts';
 export type * from './usageTypes.ts';
+export type * from './healthTypes.ts';
 
 /**
  * The levels a line can carry, as pino and fifo-logger name them.

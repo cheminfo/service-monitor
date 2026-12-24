@@ -8,16 +8,30 @@ import type { HostMetrics } from '../types.ts';
 import { cpuQuota, readCgroupNumber, readCgroupText } from './cgroup.ts';
 
 /**
- * The last processor reading, which the next one is measured against.
+ * A processor reading, which the next one is measured against.
  */
-const last: {
-  reading?: {
-    at: number;
-    idle: number;
-    busy: number;
-    containerUsec: number | null;
-  };
-} = {};
+interface ProcessorReading {
+  at: number;
+  idle: number;
+  busy: number;
+  containerUsec: number | null;
+}
+
+/**
+ * Who reads the processor: each one has the share since its own last reading.
+ */
+export interface HostReader {
+  /**
+   * Its last reading.
+   * @default undefined — it has none yet
+   */
+  reading?: ProcessorReading;
+}
+
+/**
+ * The reader of the monitor page.
+ */
+const pageReader: HostReader = {};
 
 /**
  * Read the machine's and the container's processor, memory and disk.
@@ -25,16 +39,20 @@ const last: {
  * A processor share needs two readings, so it is measured since the previous
  * call: a page that asks every few seconds gets the share over those seconds.
  * @param dataDirectory - a path on the volume whose free space is reported
+ * @param reader - who reads, changed; the monitor page by default
  * @returns the figures
  */
-export function readHostMetrics(dataDirectory: string): HostMetrics {
+export function readHostMetrics(
+  dataDirectory: string,
+  reader: HostReader = pageReader,
+): HostMetrics {
   const { idle, busy } = processorTimes();
   const containerUsec = containerCpuUsec();
   const at = performance.now();
 
   let hostPercent: number | null = null;
   let containerPercent: number | null = null;
-  const previous = last.reading;
+  const previous = reader.reading;
   if (previous !== undefined) {
     const total = idle - previous.idle + busy - previous.busy;
     if (total > 0) hostPercent = round((100 * (busy - previous.busy)) / total);
@@ -47,7 +65,7 @@ export function readHostMetrics(dataDirectory: string): HostMetrics {
       }
     }
   }
-  last.reading = { at, idle, busy, containerUsec };
+  reader.reading = { at, idle, busy, containerUsec };
 
   const disk = volumeOf(dataDirectory);
   return {
