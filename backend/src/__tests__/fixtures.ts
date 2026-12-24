@@ -69,6 +69,8 @@ export function requestRow(row: Partial<RequestRow> = {}): RequestRow {
     source: 'cache',
     detail: null,
     userAgent: null,
+    bytes: 0,
+    referrer: '',
     ...row,
   };
 }

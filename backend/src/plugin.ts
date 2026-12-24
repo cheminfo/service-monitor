@@ -18,6 +18,7 @@ import { documented } from './routeSchema.ts';
 import type { MonitorStore } from './store/MonitorStore.ts';
 import type { LogRetention } from './store/retention.ts';
 import type { MonitorStatus, ProcessesResponse } from './types.ts';
+import { registerUsageRoutes } from './usage/usageRoutes.ts';
 
 const DEFAULT_PREFIX = '/v1/monitor';
 
@@ -78,7 +79,7 @@ export interface ServiceMonitorPluginOptions extends MonitorStatusOptions {
   jobRequester?: (request: FastifyRequest) => string | null;
   /**
    * How long the requests `recordRequests` keeps are kept, and their counts.
-   * @default thirty days, at most a million; the counts four hundred days
+   * @default ninety days, at most ten million; the counts for good
    */
   requestRetention?: RequestRetention;
   /**
@@ -110,6 +111,8 @@ export interface ServiceMonitorPluginOptions extends MonitorStatusOptions {
  * - `GET /requests`, `GET /requests/stats`, `GET /requests/addresses` and
  *   `GET /requests/refused` — the requests `recordRequests` keeps, their
  *   statistics, the busiest addresses and the refused ones;
+ * - `GET /usage` and `GET /usage/:month` — what was answered each month, kept
+ *   for good;
  * - `GET /access` and `GET /access/decision` — the access rules `guardAccess`
  *   applies, and what they say of an address;
  * - `POST /access/rules`, `PUT` and `DELETE /access/rules/:id` — the rules of
@@ -179,6 +182,7 @@ function registerRoutes(
 
   registerLogRoutes(fastify, { store, preHandler });
   registerRequestRoutes(fastify, { store, preHandler });
+  registerUsageRoutes(fastify, { store, preHandler });
   registerAccessRoutes(fastify, {
     store,
     preHandler,

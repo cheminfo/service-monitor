@@ -906,3 +906,28 @@
   padding-right: 1.5rem;
   font-variant-numeric: tabular-nums;
 }
+
+/* ── usage ──────────────────────────────────────────────────────────────── */
+
+/* A program names itself in a long line. */
+.monitor-usage__key {
+  overflow-wrap: anywhere;
+}
+
+.monitor-sort {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.monitor-link[aria-pressed='true'] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.monitor-sort:hover {
+  color: var(--text);
+}

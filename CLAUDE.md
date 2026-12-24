@@ -12,7 +12,7 @@ same way.
 ## The contract
 
 - The HTTP contract is `backend/src/types.ts`, `jobTypes.ts`,
-  `requestTypes.ts`, `refusalTypes.ts`, `accessRuleTypes.ts`, `accessTypes.ts`
+  `requestTypes.ts`, `usageTypes.ts`, `refusalTypes.ts`, `accessRuleTypes.ts`, `accessTypes.ts`
   and `accessStatusTypes.ts`, copied verbatim to `frontend/src/`, as is
   `access/addressRange.ts`, which reads a range the same way on both sides.
   Change both in the same commit: a frontend test fails while they differ. The accounts'

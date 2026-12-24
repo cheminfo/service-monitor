@@ -97,6 +97,10 @@ test('the statistics are read from the counts, by the hour or the day', async ()
     ],
   );
 
+  expect(
+    hourly.byRoute.map(({ key, answered }) => [key, answered]),
+  ).toStrictEqual([['/v1/items/:id', { cache: 2, remote: 1 }]]);
+
   const daily = store.requests.stats(
     statsPeriod(
       { from: MIDNIGHT, to: MIDNIGHT + 2 * DAY, bucket: 'day' },
@@ -137,10 +141,10 @@ test('the busiest addresses are summed over the days of a period', async () => {
   ]);
 });
 
-test('requests past their retention are deleted, their counts kept longer', async () => {
+test('requests past their retention are deleted, their counts when asked to', async () => {
   const store = await openStore();
   store.requests.insert([
-    requestRow({ at: MIDNIGHT - 40 * DAY }),
+    requestRow({ at: MIDNIGHT - 100 * DAY }),
     requestRow({ at: MIDNIGHT - DAY }),
     requestRow({ at: MIDNIGHT }),
   ]);
@@ -149,7 +153,7 @@ test('requests past their retention are deleted, their counts kept longer', asyn
   expect(store.requests.page({}).requests).toHaveLength(2);
   expect(
     store.requests.stats(
-      statsPeriod({ from: MIDNIGHT - 41 * DAY, to: MIDNIGHT }, MIDNIGHT),
+      statsPeriod({ from: MIDNIGHT - 101 * DAY, to: MIDNIGHT }, MIDNIGHT),
     ).totals.requests,
   ).toBe(2);
 
@@ -158,7 +162,22 @@ test('requests past their retention are deleted, their counts kept longer', asyn
   ).resolves.toBe(1);
   expect(
     store.requests.stats(
-      statsPeriod({ from: MIDNIGHT - 41 * DAY, to: MIDNIGHT }, MIDNIGHT),
+      statsPeriod({ from: MIDNIGHT - 101 * DAY, to: MIDNIGHT }, MIDNIGHT),
     ).totals.requests,
   ).toBe(1);
+});
+
+test('the counts are kept for good, whatever the requests become', async () => {
+  const store = await openStore();
+  store.requests.insert([requestRow({ at: MIDNIGHT })]);
+  const later = MIDNIGHT + 3000 * DAY;
+
+  await expect(store.requests.prune(later)).resolves.toBe(1);
+
+  const period = statsPeriod({ from: MIDNIGHT, to: MIDNIGHT + DAY }, later);
+
+  expect(store.requests.stats(period).totals.requests).toBe(1);
+  expect(store.requests.addressTotals(MIDNIGHT, MIDNIGHT + DAY)).toHaveLength(
+    1,
+  );
 });

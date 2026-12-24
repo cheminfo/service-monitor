@@ -7,10 +7,11 @@ import {
   readsStatus,
 } from '../page/sections.ts';
 
-test('the tabs list the overview, the requests, the access, the jobs, the processes and the logs, in that order', () => {
+test('the tabs list the overview, the requests, the usage, the access, the jobs, the processes and the logs, in that order', () => {
   expect(MONITOR_SECTIONS.map((section) => section.id)).toStrictEqual([
     'overview',
     'requests',
+    'usage',
     'access',
     'jobs',
     'processes',
@@ -30,6 +31,7 @@ test('a host that names no section keeps the four it had before requests were re
 test('only the overview, the jobs and the processes read the status', () => {
   expect(MONITOR_SECTIONS.map(({ id }) => readsStatus(id))).toStrictEqual([
     true,
+    false,
     false,
     false,
     true,

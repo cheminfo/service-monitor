@@ -51,7 +51,7 @@ export interface ServiceMonitorProps {
   canStartJobs?: boolean;
   /**
    * The sections offered, shown in the order of `MONITOR_SECTIONS`. Add
-   * `requests` and `access` on a host that records its requests with
+   * `requests`, `usage` and `access` on a host that records its requests with
    * `recordRequests` and guards them with `guardAccess`.
    * @default DEFAULT_MONITOR_SECTIONS — the overview, jobs, processes and logs
    */

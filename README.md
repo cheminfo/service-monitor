@@ -51,8 +51,16 @@ the monitor's routes with the accounts.
 - **A request is kept with what answered it.** The host names a source
   (`cache`, `spinus`, …) and a detail per request; triggers count every
   request by the hour and by address as it is written, so the statistics never
-  read the requests themselves. Requests are kept thirty days, at most a
-  million; their counts four hundred days.
+  read the requests themselves. Requests are kept ninety days, at most ten
+  million; their counts by hour, by address and by rule are kept for good, and
+  read up to four hundred days at a time.
+- **The usage is kept for good.** Each month keeps its requests, visits,
+  addresses and bytes, by day, by hour of the day, and by route, status,
+  source, address, program and referring site. A month that has ended keeps the
+  hundred busiest values of each and sums the others.
+- **The files of the access log are the archive.** A host writes them with
+  [fastify-apache-logs](https://www.npmjs.com/package/fastify-apache-logs), and
+  a new store is filled from them by itself.
 - **One rule says who, on which routes, and how many requests.** Who is
   everyone or the addresses of a list. A limit is a number of requests in a
   window, from a second to 31 days, and several hold at once: 5 in 5 minutes and
@@ -339,12 +347,38 @@ The plugin answers the statistics and changes the rules; `accessChangeConfig`
 and `accessChanger` work as `jobRequestConfig` and `jobRequester` do, and
 `requestRetention` sets how long requests are kept.
 
+### The access log fills a new store
+
+```ts
+import { apacheLogs } from 'fastify-apache-logs';
+
+apacheLogs(fastify, { directory: 'data/logs' }); // on the root, before the routes
+await fastify.register(async (scope) => {
+  recordRequests(scope, { store, logsDirectory: 'data/logs' });
+  // the routes recorded
+});
+```
+
+Delete the store and start the server: it reads `data/logs/http/access_log*`
+from the oldest day while it answers, about 20,000 lines a second, and only the
+lines of the routes of the scope. A reading cut short goes on at the next
+start. Give one scope only its `logsDirectory`; a `retention` given to the
+plugin goes to `recordRequests` too.
+
+- **What a line does not say stays unknown**: the time an answer took, its
+  source and detail, the part of its route, and the rule that decided. A 429 is
+  counted as refused by a limit, a 401 and a 403 as blocked.
+- **The access rules, their tokens and the job runs are not in the log.** They
+  are lost with the store: back it up before deleting it.
+
 | Route                             | Answers                                                                                                                                   |
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET /requests`                   | a page of requests, the newest first; `address`, `ruleId`, `route`, `part`, `source`, `access`, `failed`, `before`, `limit`               |
 | `GET /requests/stats`             | the requests of a period by source, by access, and by route and part, by the hour up to a week; `route` and `part`, `ruleId` or `address` |
 | `GET /requests/addresses`         | the busiest addresses of a period, with the rule that decided each                                                                        |
 | `GET /requests/refused`           | the requests refused over a period by reason, and the addresses refused the most; `address`, `limit`                                      |
+| `GET /usage`                      | every month since the service counts, with its requests, visits and addresses                                                             |
+| `GET /usage/:month`               | a month, `2026-12`, by day, by hour, and its busiest routes, statuses, sources, addresses, programs and referring sites; 404 when empty   |
 | `GET /access`                     | the routes and their parts, the host names and every rule, with its requests over the period and what is used of its limits               |
 | `GET /access/decision`            | what the rules say of `address` on each route, what it used of its limits, and why                                                        |
 | `POST /access/rules`              | add a rule for addresses: 201; 400 with the reason, 409 when its addresses already have a rule                                            |
@@ -366,7 +400,7 @@ import { ServiceMonitor } from 'service-monitor-frontend';
   section={section} // a MonitorSection, from the address
   onSectionChange={navigateToSection}
   canStartJobs={role === 'write' || role === 'admin'} // shows the Run now buttons
-  sections={[...DEFAULT_MONITOR_SECTIONS, 'requests', 'access']} // a host that records requests
+  sections={[...DEFAULT_MONITOR_SECTIONS, 'requests', 'usage', 'access']} // a host that records requests
   canManageAccess={role === 'write' || role === 'admin'} // shows the rule controls
 />;
 ```
@@ -379,7 +413,8 @@ now; with `canStartJobs`, a button runs it now, asking first for a job that
 says what it costs. The Requests tab charts the requests of a period by
 source, access or route, totals each route and each of its parts, and lists the
 latest requests, filtered by address, rule, source, access or failure. The
-Access tab lists every rule, a row for each route or part it names, a key on
+Usage tab charts the last twelve months, totals every month, and shows one in
+detail, its lists ordered by a click on a head. The Access tab lists every rule, a row for each route or part it names, a key on
 those that need a token, and a column for each window, with its requests (a
 click charts them), and under its name, its tokens; then what the rules say of
 one address, the refused addresses by reason, the busiest addresses, and the
