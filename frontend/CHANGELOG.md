@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-frontend-v0.10.0...service-monitor-frontend-v0.11.0) (2026-12-24)
+
+
+### Features
+
+* let a site add its own tabs and panels to the System page ([#20](https://github.com/cheminfo/service-monitor/issues/20)) ([1e4cbc7](https://github.com/cheminfo/service-monitor/commit/1e4cbc7c407be02a28b6d512dedf6779a5e8f7cf))
+
 ## [0.10.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-frontend-v0.9.0...service-monitor-frontend-v0.10.0) (2026-12-24)
 
 
