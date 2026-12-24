@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-frontend-v0.8.0...service-monitor-frontend-v0.9.0) (2026-12-24)
+
+
+### Features
+
+* show what the data folder holds in the overview ([#15](https://github.com/cheminfo/service-monitor/issues/15)) ([f1a1a46](https://github.com/cheminfo/service-monitor/commit/f1a1a4681bac4370614a6d85100ab92634d7d996))
+
 ## [0.8.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-frontend-v0.7.0...service-monitor-frontend-v0.8.0) (2026-12-24)
 
 
