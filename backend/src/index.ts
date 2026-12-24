@@ -45,6 +45,9 @@ export {
 export type { ProcessCheckOptions } from './health/checks.ts';
 export { jobChecks } from './health/jobChecks.ts';
 export type { JobCheckOptions } from './health/jobChecks.ts';
+export { registerServerHealth } from './health/serverHealth.ts';
+export type { ServerHealthOptions } from './health/serverHealth.ts';
+export type * from './healthTypes.ts';
 export { readMonitorStatus } from './health/status.ts';
 export type { CheckContext, MonitorStatusOptions } from './health/status.ts';
 export {
