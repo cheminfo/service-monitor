@@ -32,7 +32,8 @@
     "tsc-build": "tsc --project tsconfig.build.json"
   },
   "dependencies": {
-    "ipaddr.js": "^2.5.0"
+    "ipaddr.js": "^2.5.0",
+    "react-tree-svg": "^2.1.0"
   },
   "peerDependencies": {
     "@blueprintjs/core": "^6.0.0",

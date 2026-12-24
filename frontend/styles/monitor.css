@@ -871,6 +871,68 @@
   gap: 0.15rem 0.6rem;
 }
 
+/* The rules as a tree: HTML boxes in an SVG, joined by its links. */
+.monitor-graph {
+  padding: 0.25rem 0;
+}
+
+.monitor-graph__link {
+  stroke: var(--border-strong);
+  stroke-width: 1.5px;
+}
+
+.monitor-graph__box {
+  position: relative;
+  display: flex;
+  box-sizing: border-box;
+  height: 100%;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+
+.monitor-graph__box--request {
+  background: var(--surface-sunken);
+}
+
+.monitor-graph__box--selected {
+  border-color: var(--accent);
+  background: color-mix(in oklab, var(--accent) 10%, white);
+}
+
+.monitor-graph__box--off {
+  opacity: 0.5;
+}
+
+.monitor-graph__text {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.monitor-graph__box .bp6-tag {
+  align-self: flex-start;
+}
+
+.monitor-graph__refused {
+  color: var(--danger);
+}
+
+.monitor-graph__box .monitor-graph__edit {
+  position: absolute;
+  top: 0.15rem;
+  right: 0.15rem;
+  min-width: 1.25rem;
+  min-height: 1.25rem;
+  padding: 0;
+}
+
 /* The tokens of a rule none of whose lines needs one, under its name. */
 .monitor-rule__tokens {
   display: flex;

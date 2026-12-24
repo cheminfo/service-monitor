@@ -1,4 +1,5 @@
-import { Button } from '@blueprintjs/core';
+import { Button, SegmentedControl } from '@blueprintjs/core';
+import type { IconName } from '@blueprintjs/icons';
 import { useState } from 'react';
 import { HelpIcon } from 'react-cheminfo/ui';
 
@@ -9,6 +10,7 @@ import type { AccessResponse, AccessRule, AccessRuleView } from '../types.ts';
 import { RemoveRule } from './RemoveRule.tsx';
 import { RuleDialog } from './RuleDialog.tsx';
 import { RuleRequests } from './RuleRequests.tsx';
+import { RulesGraph } from './RulesGraph.tsx';
 import { RulesTable } from './RulesTable.tsx';
 import { TokenDialog } from './TokenDialog.tsx';
 import type { AccessSelection } from './accessSelection.ts';
@@ -16,6 +18,13 @@ import type { EditedRule } from './ruleDraft.ts';
 import { tokensOf } from './ruleLines.ts';
 
 type TokenOwner = Pick<AccessRule, 'id' | 'kind' | 'label'>;
+
+type RulesView = 'table' | 'graph';
+
+const VIEWS: Array<{ value: RulesView; label: string; icon: IconName }> = [
+  { value: 'table', label: 'Table', icon: 'th-list' },
+  { value: 'graph', label: 'Graph', icon: 'diagram-tree' },
+];
 
 /**
  * The rules, and what their section shares with the rest of the panel.
@@ -51,6 +60,7 @@ export function RulesSection(props: RulesSectionProps) {
   const { rules, routes, hosts, settings } = access;
   const [creating, setCreating] = useState<TokenOwner>();
   const [removing, setRemoving] = useState<AccessRuleView>();
+  const [view, setView] = useState<RulesView>('table');
   const selectedId = selection?.kind === 'rule' ? selection.id : undefined;
   const readToken = canManage
     ? ({ id }: AccessRuleView) =>
@@ -61,6 +71,8 @@ export function RulesSection(props: RulesSectionProps) {
         void client.disableRule(rule.id, disabled).then(onChange)
     : undefined;
   const selected = rules.find((rule) => rule.id === selectedId);
+  const select = (id: number | undefined) =>
+    onSelect(id === undefined ? undefined : { kind: 'rule', id });
   return (
     <>
       <div className="monitor-panel__head monitor-panel__head--section">
@@ -89,6 +101,13 @@ export function RulesSection(props: RulesSectionProps) {
             }}
           />
         </h3>
+        <SegmentedControl
+          size="small"
+          aria-label="Show the rules as"
+          options={VIEWS}
+          value={view}
+          onValueChange={(value) => setView(value as RulesView)}
+        />
         {canManage && (
           <Button
             size="small"
@@ -98,22 +117,32 @@ export function RulesSection(props: RulesSectionProps) {
           />
         )}
       </div>
-      <RulesTable
-        rules={rules}
-        hosts={hosts}
-        routes={routes}
-        partName={settings.partName}
-        selectedId={selectedId}
-        onSelect={(id) =>
-          onSelect(id === undefined ? undefined : { kind: 'rule', id })
-        }
-        now={bounds.to}
-        onEdit={canManage ? onEdit : undefined}
-        onCreateToken={canManage ? setCreating : undefined}
-        onReadToken={readToken}
-        onDisable={disable}
-        onRemove={canManage ? setRemoving : undefined}
-      />
+      {view === 'graph' ? (
+        <RulesGraph
+          rules={rules}
+          routes={routes}
+          hasParts={settings.partName !== null}
+          selectedId={selectedId}
+          onSelect={select}
+          now={bounds.to}
+          onEdit={canManage ? onEdit : undefined}
+        />
+      ) : (
+        <RulesTable
+          rules={rules}
+          hosts={hosts}
+          routes={routes}
+          partName={settings.partName}
+          selectedId={selectedId}
+          onSelect={select}
+          now={bounds.to}
+          onEdit={canManage ? onEdit : undefined}
+          onCreateToken={canManage ? setCreating : undefined}
+          onReadToken={readToken}
+          onDisable={disable}
+          onRemove={canManage ? setRemoving : undefined}
+        />
+      )}
       {selected !== undefined && (
         <RuleRequests
           client={client}

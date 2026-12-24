@@ -32,7 +32,8 @@ import {
 every ten seconds while it is on show. Give it the same `fetcher` at every
 render. With `renderRequestPicture`, the latest requests switch between a
 table and a grid of cards, each card topped by what the host draws from the
-request's `detail` (a molecule, say). `<LogsViewer>`, `<ProcessesTable>`, `<JobsTable>`, `<HostPanel>`, `<DataPanel>`,
+request's `detail` (a molecule, say). The access rules show as a table or as
+a tree: who each rule names, each line it tries, and what that line gives. `<LogsViewer>`, `<ProcessesTable>`, `<JobsTable>`, `<HostPanel>`, `<DataPanel>`,
 `<HealthChecks>`, `<RequestsPanel>` and `<AccessPanel>` are its parts, for a host whose page holds more. `<AccessStatus url="/v1/access/status" />` is a public page: what the reader's address, and a token it types, may send. The panels are styled with
 the tokens of react-cheminfo's `chrome.css`.
 
