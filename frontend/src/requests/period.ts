@@ -1,4 +1,8 @@
-import type { RequestBucket, RequestGroup } from '../types.ts';
+import type {
+  RequestBucket,
+  RequestGroup,
+  RequestStatsResponse,
+} from '../types.ts';
 
 const DAY = 86_400_000;
 
@@ -110,6 +114,19 @@ export function keysOf(groups: readonly RequestGroup[]): string[] {
     keys[index] = (groups[index] as RequestGroup).key;
   }
   return keys;
+}
+
+/**
+ * The sources with a column of their own in the table of the routes, the
+ * busiest first.
+ * @param stats - the statistics
+ * @returns their keys; none when the service names no source
+ */
+export function sourceColumns(
+  stats: Pick<RequestStatsResponse, 'bySource'>,
+): string[] {
+  const keys = keysOf(stats.bySource);
+  return keys.length === 1 && keys[0] === '' ? [] : keys;
 }
 
 /**

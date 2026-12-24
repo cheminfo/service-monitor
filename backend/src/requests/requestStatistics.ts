@@ -121,7 +121,13 @@ export function foldStats(
     if (row.route === undefined) continue;
     const place = { route: row.route, part: row.part || null };
     const key = routeKey(place.route, place.part);
-    addToGroup(byRoute, key, place, row, slot, slotCount);
+    const answered: Record<string, number> = {};
+    const named = { ...place, answered };
+    const group = addToGroup(byRoute, key, named, row, slot, slotCount);
+    if (row.access === 'allowed') {
+      const before = group.answered[row.source] ?? 0;
+      group.answered[row.source] = before + row.requests;
+    }
   }
   return {
     from: period.from,
@@ -178,6 +184,7 @@ export function addCounts(sum: RequestCounts, row: CountsRow): void {
  * @param row - the row
  * @param slot - the row's slot
  * @param slotCount - the slots of a series
+ * @returns the group
  */
 function addToGroup<T extends object>(
   groups: Map<string, RequestGroup & T>,
@@ -186,7 +193,7 @@ function addToGroup<T extends object>(
   row: CountsRow,
   slot: number,
   slotCount: number,
-): void {
+): RequestGroup & T {
   let group = groups.get(key);
   if (group === undefined) {
     group = {
@@ -199,6 +206,7 @@ function addToGroup<T extends object>(
   }
   addCounts(group, row);
   group.counts[slot] = (group.counts[slot] ?? 0) + row.requests;
+  return group;
 }
 
 /**

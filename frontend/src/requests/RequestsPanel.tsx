@@ -16,7 +16,14 @@ import type { RequestStatsResponse } from '../types.ts';
 import { RequestList } from './RequestList.tsx';
 import { RequestsChart } from './RequestsChart.tsx';
 import type { PeriodId } from './period.ts';
-import { PERIODS, keysOf, meanDuration, periodBounds } from './period.ts';
+import {
+  PERIODS,
+  groupName,
+  keysOf,
+  meanDuration,
+  periodBounds,
+  sourceColumns,
+} from './period.ts';
 import type { RequestFilters } from './requestSearch.ts';
 import { useLoaded } from './useLoaded.ts';
 
@@ -146,6 +153,7 @@ function RouteTotals(props: {
 }) {
   const { stats, onRoute } = props;
   if (stats.byRoute.length === 0) return null;
+  const sources = sourceColumns(stats);
   return (
     <div className="monitor-scroll">
       <HTMLTable compact striped className="monitor-table">
@@ -153,6 +161,15 @@ function RouteTotals(props: {
           <tr>
             <th>Route</th>
             <th className="monitor-table__count">Requests</th>
+            {sources.map((source) => (
+              <th
+                key={source}
+                className="monitor-table__count"
+                title={`Requests answered, source: ${groupName(source)}`}
+              >
+                {groupName(source)}
+              </th>
+            ))}
             <th className="monitor-table__count">4xx</th>
             <th className="monitor-table__count">5xx</th>
             <th className="monitor-table__count">Mean time</th>
@@ -179,6 +196,11 @@ function RouteTotals(props: {
               <td className="monitor-table__count">
                 {formatInteger(group.requests)}
               </td>
+              {sources.map((source) => (
+                <td key={source} className="monitor-table__count">
+                  {formatInteger(group.answered[source] ?? 0)}
+                </td>
+              ))}
               <td className="monitor-table__count">
                 {formatInteger(group.clientErrors)}
               </td>
