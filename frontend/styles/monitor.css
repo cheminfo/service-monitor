@@ -61,6 +61,12 @@
   }
 }
 
+.monitor-column {
+  display: grid;
+  min-width: 0;
+  gap: 1rem;
+}
+
 /* ── health ─────────────────────────────────────────────────────────────── */
 
 .monitor-checks {
@@ -84,7 +90,8 @@
 
 /* ── meters ─────────────────────────────────────────────────────────────── */
 
-.monitor-meters {
+.monitor-meters,
+.monitor-sizes {
   display: flex;
   flex-direction: column;
   margin: 0;
@@ -110,6 +117,26 @@
   margin-top: 0.2rem;
   color: var(--text-muted);
   font-size: 0.8125rem;
+}
+
+.monitor-sizes__files {
+  padding: 0;
+  margin: 0.2rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+}
+
+.monitor-sizes__files li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.monitor-sizes__files li > span:last-child {
+  flex-shrink: 0;
 }
 
 /* ── processes ──────────────────────────────────────────────────────────── */

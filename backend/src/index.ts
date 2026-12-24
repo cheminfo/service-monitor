@@ -32,6 +32,7 @@ export type {
 export { nextRunAt, nextTimeOfDay, scheduleProblem } from './jobs/nextRunAt.ts';
 export { JobRecords, KEPT_RUNS } from './jobs/JobRecords.ts';
 export type { DeclaredJob, JobRequestOutcome } from './jobs/jobRows.ts';
+export { readDataUsage } from './host/dataUsage.ts';
 export { readHostMetrics } from './host/hostMetrics.ts';
 export { cpuQuota, readCgroupNumber, readCgroupText } from './host/cgroup.ts';
 export {

@@ -1,3 +1,4 @@
+import { readDataUsage } from '../host/dataUsage.ts';
 import { readHostMetrics } from '../host/hostMetrics.ts';
 import type { MonitorStore } from '../store/MonitorStore.ts';
 import type {
@@ -36,7 +37,8 @@ export interface CheckContext {
  */
 export interface MonitorStatusOptions {
   /**
-   * A path on the volume whose free space is reported.
+   * The data directory: the free space of its volume is reported and, when it
+   * is given, what it holds.
    * @default process.cwd()
    */
   dataDirectory?: string;
@@ -72,14 +74,14 @@ export async function readMonitorStatus(
   store: MonitorStore,
   options: MonitorStatusOptions = {},
 ): Promise<MonitorStatus> {
-  const {
-    dataDirectory = process.cwd(),
-    expectedRoles,
-    mainRole,
-    checks,
-  } = options;
+  const { dataDirectory, expectedRoles, mainRole, checks } = options;
+  // Never the working directory by default: it holds node_modules.
+  const data =
+    dataDirectory === undefined
+      ? undefined
+      : await readDataUsage(dataDirectory);
   const readAt = Date.now();
-  const host = readHostMetrics(dataDirectory);
+  const host = readHostMetrics(dataDirectory ?? process.cwd());
   const processes = store.readProcesses(readAt);
   const jobs = store.jobs.read();
   const errors = store.countRecentLogs('error', readAt - HOUR);
@@ -94,6 +96,7 @@ export async function readMonitorStatus(
       ...logErrorsCheck(errors),
     ]),
     host,
+    ...(data !== undefined && { data }),
     processes,
     jobs,
   };
