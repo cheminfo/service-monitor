@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.10.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-frontend-v0.9.0...service-monitor-frontend-v0.10.0) (2026-12-24)
+
+
+### Features
+
+* show the access rules as a tree ([3e41572](https://github.com/cheminfo/service-monitor/commit/3e41572b3b59725d485b74faaa6c73400c101b09))
+* show the latest requests as a grid of pictures the host draws ([655f4f1](https://github.com/cheminfo/service-monitor/commit/655f4f139365380f3d2c03d71ad9b098422b9504))
+
 ## [0.9.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-frontend-v0.8.0...service-monitor-frontend-v0.9.0) (2026-12-24)
 
 
