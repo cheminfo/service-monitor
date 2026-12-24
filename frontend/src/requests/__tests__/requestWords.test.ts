@@ -6,6 +6,7 @@ import {
   meanDuration,
   periodBounds,
   slotLabels,
+  sourceColumns,
 } from '../period.ts';
 import { requestsSearch, searchOf } from '../requestSearch.ts';
 
@@ -79,4 +80,22 @@ test('the requests without a source are called unnamed, and a group of none took
   ).toStrictEqual(['cache', '']);
   expect(meanDuration({ requests: 4, durationMs: 10 })).toBe(2.5);
   expect(meanDuration({ requests: 0, durationMs: 0 })).toBe(0);
+});
+
+test('every source has a column, unless the service names none', () => {
+  const group = {
+    requests: 1,
+    clientErrors: 0,
+    serverErrors: 0,
+    durationMs: 1,
+    counts: [1],
+  };
+  const cache = { ...group, key: 'cache' };
+  const unnamed = { ...group, key: '' };
+
+  expect(sourceColumns({ bySource: [cache, unnamed] })).toStrictEqual([
+    'cache',
+    '',
+  ]);
+  expect(sourceColumns({ bySource: [unnamed] })).toStrictEqual([]);
 });

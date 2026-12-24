@@ -64,6 +64,7 @@ const STATS: RequestStatsResponse = {
       key: '/v1/predict/proton spinus',
       route: '/v1/predict/proton',
       part: 'spinus',
+      answered: { cache: 9 },
       counts: [5, 7],
       requests: 12,
       clientErrors: 2,
@@ -134,6 +135,10 @@ test('the requests tab shows the totals, the sources, the routes and the latest 
     'cache 9',
     'spinus 3',
   ]);
+  expect(textsOf(host, '.monitor-scroll')[0]).toBe(
+    'RouteRequestscachespinus4xx5xxMean time/v1/predict/protonspinus1290' +
+      '2150ms',
+  );
   expect(textsOf(host, '[data-testid="monitor-request"] td')).toStrictEqual([
     '14:03:02',
     'GET /v1/predict/protonspinusDetail{\n  "algorithm": "spinus"\n}',

@@ -153,6 +153,11 @@ export interface RouteGroup extends RequestGroup {
    * The part; null for the requests that asked for none.
    */
   part: string | null;
+  /**
+   * The requests answered from each source, by the source's key. A source that
+   * answered none is left out.
+   */
+  answered: Record<string, number>;
 }
 
 /**
