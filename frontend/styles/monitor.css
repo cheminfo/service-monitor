@@ -31,6 +31,13 @@
   gap: 0.5rem;
 }
 
+/* On a phone the tabs scroll in their row; the page keeps its width. */
+.monitor-page__bar .bp6-tabs {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .monitor-page > .monitor-note {
   margin: 0;
 }
