@@ -17,12 +17,22 @@ const DATA: DataUsage = {
     { path: 'sqlite/db.sqlite', size: 300 * MIB },
     { path: 'sqlite/monitor.sqlite', size: 20 * MIB },
   ],
-  logs: {
-    size: 5 * MIB,
-    files: 12,
-    firstDay: '2026-10-10',
-    lastAt: NOW - 120_000,
-  },
+  logs: [
+    {
+      folder: 'http',
+      size: 5 * MIB,
+      files: 12,
+      firstDay: '2026-10-10',
+      lastAt: NOW - 120_000,
+    },
+    {
+      folder: 'service',
+      size: 2 * MIB,
+      files: 1,
+      firstDay: '2026-10-21',
+      lastAt: NOW - 1000,
+    },
+  ],
 };
 
 /**
@@ -48,14 +58,17 @@ test('the folder, each database and the logs have their own size', () => {
     'sqlite/monitor.sqlite',
     '20.0 MB',
     'Logs',
+    '7.0 MB',
+    'logs/http: 12 files · first 10 Oct 2026 · last written 2 minutes ago',
     '5.0 MB',
-    '12 files · first 10 Oct 2026 · last written 2 minutes ago',
+    'logs/service: 1 file · first 21 Oct 2026 · last written just now',
+    '2.0 MB',
     'Measured just now.',
   ]);
 });
 
 test('a folder without databases or logs says so', () => {
-  const texts = textsOf({ files: 1, databases: [], logs: null });
+  const texts = textsOf({ files: 1, databases: [], logs: [] });
 
   expect(texts).toContain('1 file, databases and logs included');
   expect(texts).toContain('None');

@@ -153,8 +153,8 @@ own, and `diskCheck`, `memoryCheck`, `processChecks`, `jobChecks`,
 `logErrorsCheck` and `sortChecks` are the pieces.
 
 With a `dataDirectory`, it also answers what the directory holds: its size,
-each SQLite database with its write-ahead log, and the files of its `logs`
-folder with the first day and the last write. It is measured behind the
+each SQLite database with its write-ahead log, and each folder of its
+`logs` with the first day and the last write. It is measured behind the
 readings, at most once a minute, and less often when it takes long.
 
 ### Jobs

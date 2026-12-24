@@ -18,7 +18,7 @@ const DAY = new Intl.DateTimeFormat('en-GB', {
 
 /**
  * What the data directory holds: its size, each SQLite database, and the
- * files of its `logs` folder with the first day and the last write.
+ * folders of its logs with the first day and the last write.
  * @param props - The directory.
  * @param props.data - What the server measured.
  * @param props.now - The instant the ages are measured from, in unix milliseconds.
@@ -30,6 +30,8 @@ export function DataPanel(props: { data: DataUsage; now: number }) {
   const shown = databases.slice(0, MAX_DATABASES);
   let databasesSize = 0;
   for (const database of databases) databasesSize += database.size;
+  let logsSize = 0;
+  for (const log of logs) logsSize += log.size;
 
   return (
     <>
@@ -58,13 +60,22 @@ export function DataPanel(props: { data: DataUsage; now: number }) {
         </Size>
         <Size
           label="Logs"
-          size={logs?.size ?? 0}
-          detail={
-            logs === null
-              ? 'No file in logs/'
-              : `${filesOf(logs.files)} · first ${DAY.format(new Date(logs.firstDay))} · last written ${formatRelativeTime(logs.lastAt, { now })}`
-          }
-        />
+          size={logsSize}
+          detail={logs.length === 0 ? 'No file in logs/' : undefined}
+        >
+          <ul className="monitor-sizes__files">
+            {logs.map((log) => (
+              <li key={log.folder}>
+                <span>
+                  logs/{log.folder}: {filesOf(log.files)} · first{' '}
+                  {DAY.format(new Date(log.firstDay))} · last written{' '}
+                  {formatRelativeTime(log.lastAt, { now })}
+                </span>
+                <span>{formatBytes(log.size)}</span>
+              </li>
+            ))}
+          </ul>
+        </Size>
       </dl>
       <p className="monitor-note">
         Measured {formatRelativeTime(measuredAt, { now })}.

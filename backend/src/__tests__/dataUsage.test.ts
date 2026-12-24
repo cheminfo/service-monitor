@@ -36,37 +36,53 @@ test('the databases are measured with their write-ahead log, and the logs from t
     'sqlite/db.sqlite-wal': 30,
     'sqlite/monitor.sqlite': 400,
     'sqlite/monitor.sqlite.before': 7,
-    'logs/access_log': 5,
-    'logs/access_log.2026-11-30.gz': 3,
-    'logs/error_log.2026-12-01.gz': 2,
+    'logs/http/access_log': 5,
+    'logs/service/service_log': 6,
+    'logs/http/access_log.2026-11-30.gz': 3,
+    'logs/http/error_log.2026-12-01.gz': 2,
   });
   const last = new Date(Date.UTC(2026, 11, 24, 8, 30));
+  utimesSync(join(directory, 'logs/service/service_log'), last, last);
   const earlier = new Date(Date.UTC(2026, 11, 2));
-  utimesSync(join(directory, 'logs/access_log'), last, last);
+  utimesSync(join(directory, 'logs/http/access_log'), last, last);
   utimesSync(
-    join(directory, 'logs/access_log.2026-11-30.gz'),
+    join(directory, 'logs/http/access_log.2026-11-30.gz'),
     earlier,
     earlier,
   );
-  utimesSync(join(directory, 'logs/error_log.2026-12-01.gz'), earlier, earlier);
+  utimesSync(
+    join(directory, 'logs/http/error_log.2026-12-01.gz'),
+    earlier,
+    earlier,
+  );
   symlinkSync(join(directory, 'model.bin'), join(directory, 'link.bin'));
 
   const { measuredAt, ...usage } = await measureDataUsage(directory);
 
   expect(Math.abs(Date.now() - measuredAt)).toBeLessThan(5000);
   expect(usage).toStrictEqual({
-    size: 1567,
-    files: 9,
+    size: 1573,
+    files: 10,
     databases: [
       { path: 'sqlite/monitor.sqlite', size: 400 },
       { path: 'sqlite/db.sqlite', size: 150 },
     ],
-    logs: {
-      size: 10,
-      files: 3,
-      firstDay: '2026-11-30',
-      lastAt: last.getTime(),
-    },
+    logs: [
+      {
+        folder: 'http',
+        size: 10,
+        files: 3,
+        firstDay: '2026-11-30',
+        lastAt: last.getTime(),
+      },
+      {
+        folder: 'service',
+        size: 6,
+        files: 1,
+        firstDay: '2026-12-24',
+        lastAt: last.getTime(),
+      },
+    ],
   });
 });
 
@@ -77,7 +93,13 @@ test('a log without a day in its name counts for the day it was written', async 
 
   const { logs } = await measureDataUsage(directory);
 
-  expect(logs?.firstDay).toBe('2026-12-24');
+  expect(logs[0]).toStrictEqual({
+    folder: '',
+    size: 5,
+    files: 1,
+    firstDay: '2026-12-24',
+    lastAt: written.getTime(),
+  });
 });
 
 test('a directory that is not made yet holds nothing', async () => {
@@ -88,7 +110,7 @@ test('a directory that is not made yet holds nothing', async () => {
     size: 0,
     files: 0,
     databases: [],
-    logs: null,
+    logs: [],
   });
 });
 

@@ -229,9 +229,9 @@ export interface DataUsage {
    */
   databases: DatabaseUsage[];
   /**
-   * The files of the `logs` folder; null when there are none.
+   * The folders of the `logs` folder that hold files, by name: `http`, `service`.
    */
-  logs: LogsUsage | null;
+  logs: LogsUsage[];
 }
 
 /**
@@ -249,9 +249,13 @@ export interface DatabaseUsage {
 }
 
 /**
- * The files of the `logs` folder.
+ * The files of a folder of the `logs` folder.
  */
 export interface LogsUsage {
+  /**
+   * Its name; empty for the files directly in `logs`.
+   */
+  folder: string;
   /**
    * In bytes.
    */

@@ -2,7 +2,7 @@ import type { Dirent } from 'node:fs';
 import { lstat, readdir } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
 
-import type { DataUsage } from '../types.ts';
+import type { DataUsage, LogsUsage } from '../types.ts';
 
 /**
  * How long a measurement is kept, in milliseconds.
@@ -80,7 +80,7 @@ async function measure(path: string, measurement: Measurement): Promise<void> {
  */
 export async function measureDataUsage(directory: string): Promise<DataUsage> {
   const databases = new Map<string, number>();
-  const logs = { size: 0, files: 0, firstDay: '', lastAt: 0 };
+  const logs = new Map<string, LogsUsage>();
   let size = 0;
   let files = 0;
 
@@ -105,13 +105,23 @@ export async function measureDataUsage(directory: string): Promise<DataUsage> {
         databases.set(database, (databases.get(database) ?? 0) + stats.size);
       }
       if (name.startsWith('logs/')) {
+        const parts = name.split('/');
+        const folderName = parts.length > 2 ? (parts[1] ?? '') : '';
         const day =
           DAY_IN_NAME.exec(entry.name)?.[0] ??
           stats.mtime.toISOString().slice(0, 10);
-        logs.size += stats.size;
-        logs.files++;
-        if (logs.firstDay === '' || day < logs.firstDay) logs.firstDay = day;
-        logs.lastAt = Math.max(logs.lastAt, Math.round(stats.mtimeMs));
+        const usage = logs.get(folderName) ?? {
+          folder: folderName,
+          size: 0,
+          files: 0,
+          firstDay: day,
+          lastAt: 0,
+        };
+        logs.set(folderName, usage);
+        usage.size += stats.size;
+        usage.files++;
+        if (day < usage.firstDay) usage.firstDay = day;
+        usage.lastAt = Math.max(usage.lastAt, Math.round(stats.mtimeMs));
       }
     }
   }
@@ -124,7 +134,9 @@ export async function measureDataUsage(directory: string): Promise<DataUsage> {
       path,
       size: bytes,
     })).toSorted((a, b) => b.size - a.size || a.path.localeCompare(b.path)),
-    logs: logs.files === 0 ? null : logs,
+    logs: Array.from(logs.values()).toSorted((a, b) =>
+      a.folder.localeCompare(b.folder),
+    ),
   };
 }
 
