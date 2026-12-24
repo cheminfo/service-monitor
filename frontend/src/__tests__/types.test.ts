@@ -12,6 +12,7 @@ test('the contract and the ranges are the backend’s, byte for byte', () => {
     'accessRuleTypes.ts',
     'accessTypes.ts',
     'accessStatusTypes.ts',
+    'usageTypes.ts',
     'access/addressRange.ts',
   ]) {
     const here = readFileSync(join(import.meta.dirname, '..', file));

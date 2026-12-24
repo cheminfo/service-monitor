@@ -2,7 +2,7 @@
  * The sections of a monitor page.
  */
 export type MonitorSection =
-  'overview' | 'requests' | 'access' | 'jobs' | 'processes' | 'logs';
+  'overview' | 'requests' | 'usage' | 'access' | 'jobs' | 'processes' | 'logs';
 
 /**
  * The sections, in the order the tabs list them.
@@ -13,6 +13,7 @@ export const MONITOR_SECTIONS: ReadonlyArray<{
 }> = [
   { id: 'overview', title: 'Overview' },
   { id: 'requests', title: 'Requests' },
+  { id: 'usage', title: 'Usage' },
   { id: 'access', title: 'Access' },
   { id: 'jobs', title: 'Jobs' },
   { id: 'processes', title: 'Processes' },
@@ -20,8 +21,8 @@ export const MONITOR_SECTIONS: ReadonlyArray<{
 ];
 
 /**
- * The sections a monitor shows when its host names none: the requests and
- * the access rules only mean something to a host that records requests.
+ * The sections a monitor shows when its host names none: the requests,
+ * the usage and the access rules only mean something to a host that records requests.
  */
 export const DEFAULT_MONITOR_SECTIONS: readonly MonitorSection[] = [
   'overview',

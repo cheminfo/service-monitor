@@ -6,11 +6,13 @@ import type {
   RequestStatsResponse,
   RequestsResponse,
 } from '../requestTypes.ts';
+import { RestoreRecords } from '../restore/RestoreRecords.ts';
 import { TypedStatement } from '../store/TypedStatement.ts';
+import { UsageRecords } from '../usage/UsageRecords.ts';
 
 import { RefusedRequests } from './RefusedRequests.ts';
 import type { RequestRetention } from './requestRetention.ts';
-import { COUNTS_MS, pruneRequests } from './requestRetention.ts';
+import { pruneRequests } from './requestRetention.ts';
 import type { RequestQuery } from './requestRows.ts';
 import { dayOf, entryOf, pageFilter, plain } from './requestRows.ts';
 import type {
@@ -24,6 +26,7 @@ import type {
 import {
   REQUEST_COLUMNS,
   prepareRequestStatements,
+  valuesOf,
 } from './requestStatements.ts';
 import type { StatsPeriod, StatsRow } from './requestStatistics.ts';
 import { DAY, foldStats } from './requestStatistics.ts';
@@ -37,6 +40,12 @@ export class RequestRecords {
   /** The requests refused, by reason and by address. */
   readonly refused: RefusedRequests;
 
+  /** What was answered each day and each month, kept for good. */
+  readonly usage: UsageRecords;
+
+  /** The requests read again from the access log, for a new file. */
+  readonly restore: RestoreRecords;
+
   readonly #db: DatabaseSync;
   readonly #statements: RequestStatements;
 
@@ -48,10 +57,12 @@ export class RequestRecords {
     this.#db = database;
     this.#statements = prepareRequestStatements(database);
     this.refused = new RefusedRequests(database);
+    this.usage = new UsageRecords(database);
+    this.restore = new RestoreRecords(database, this.usage);
   }
 
   /**
-   * Keep requests, in one transaction.
+   * Keep requests and count them, in one transaction.
    * @param rows - the requests, in the order they arrived
    */
   insert(rows: readonly RequestRow[]): void {
@@ -60,23 +71,9 @@ export class RequestRecords {
     this.#db.exec('BEGIN');
     try {
       for (const row of rows) {
-        insert.run(
-          row.at,
-          row.durationMs,
-          row.method,
-          row.route,
-          row.part,
-          row.path,
-          row.status,
-          row.address,
-          row.ruleId,
-          row.access,
-          row.refusal,
-          row.source,
-          row.detail,
-          row.userAgent,
-        );
+        insert.run(...valuesOf(row));
       }
+      this.usage.add(rows);
       this.#db.exec('COMMIT');
     } catch (error: unknown) {
       this.#db.exec('ROLLBACK');
@@ -234,14 +231,17 @@ export class RequestRecords {
 
   /**
    * Delete the requests past their retention, a few thousand at a time,
-   * yielding between, and the counts past theirs.
+   * yielding between, and the counts past theirs, when they have one. The
+   * usage is kept, and its months that have ended are closed.
    * @param now - the current instant, in unix milliseconds
    * @param retention - how long they are kept
    * @returns the requests deleted
    */
   async prune(now: number, retention: RequestRetention = {}): Promise<number> {
     const deleted = await pruneRequests(this.#statements, now, retention);
-    this.refused.prune(dayOf(now - (retention.countsMs ?? COUNTS_MS)));
+    const { countsMs } = retention;
+    if (countsMs !== undefined) this.refused.prune(dayOf(now - countsMs));
+    await this.usage.close(now);
     return deleted;
   }
 }

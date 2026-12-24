@@ -1,4 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 
 import { TypedStatement } from '../store/TypedStatement.ts';
 
@@ -7,6 +7,9 @@ import { TypedStatement } from '../store/TypedStatement.ts';
  */
 export interface RequestRow {
   at: number;
+  /**
+   * 0 when it is not known.
+   */
   durationMs: number;
   method: string;
   route: string;
@@ -29,12 +32,25 @@ export interface RequestRow {
    */
   detail: string | null;
   userAgent: string | null;
+  /**
+   * The size of the answer, 0 when it gave none. Counted in the usage, and
+   * not kept with the request.
+   */
+  bytes: number;
+  /**
+   * The host of the page that sent it, `''` when it named none. Counted in the
+   * usage, and not kept with the request.
+   */
+  referrer: string;
 }
 
 /**
  * A row of `requests`.
  */
-export interface StoredRequestRow extends RequestRow {
+export interface StoredRequestRow extends Omit<
+  RequestRow,
+  'bytes' | 'referrer'
+> {
   id: number;
 }
 
@@ -97,11 +113,35 @@ export interface RuleTotalRow extends AddressTotalRow {
 }
 
 /**
- * The columns of `requests`, in the order `insert` binds them.
+ * The columns of `requests`, in the order `valuesOf` gives them after the id.
  */
 export const REQUEST_COLUMNS = `id, at, durationMs, method, route, part,
   path, status, address, ruleId, access, refusal, source, detail,
   userAgent`;
+
+/**
+ * What a request is kept as.
+ * @param row - the request
+ * @returns the values of `REQUEST_COLUMNS`, but for the id
+ */
+export function valuesOf(row: RequestRow): SQLInputValue[] {
+  return [
+    row.at,
+    row.durationMs,
+    row.method,
+    row.route,
+    row.part,
+    row.path,
+    row.status,
+    row.address,
+    row.ruleId,
+    row.access,
+    row.refusal,
+    row.source,
+    row.detail,
+    row.userAgent,
+  ];
+}
 
 const TOTALS = `sum(requests) AS requests, sum(clientErrors) AS clientErrors,
     sum(serverErrors) AS serverErrors, sum(durationMs) AS durationMs,
@@ -123,9 +163,10 @@ export function prepareRequestStatements(database: DatabaseSync) {
     new TypedStatement<T>(database.prepare(sql));
   return {
     insert: prepare<never>(
-      `INSERT INTO requests (at, durationMs, method, route, part, path,
-         status, address, ruleId, access, refusal, source, detail, userAgent)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      // The requests restored from the access log have ids of 0 and below.
+      `INSERT INTO requests (${REQUEST_COLUMNS})
+       VALUES ((SELECT max(0, coalesce(max(id), 0)) + 1 FROM requests),
+         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ),
     hours: prepare<HourRow>(
       `SELECT hour, route, part, source, access, requests, clientErrors,

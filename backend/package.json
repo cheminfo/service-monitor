@@ -28,6 +28,7 @@
     "tsc-build": "tsc --project tsconfig.build.json"
   },
   "dependencies": {
+    "find-my-way": "^9.10.2",
     "ipaddr.js": "^2.5.0",
     "postgrator": "^8.0.0"
   },

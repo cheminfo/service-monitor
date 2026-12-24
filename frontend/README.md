@@ -22,7 +22,7 @@ import {
   fetcher={adminFetch} // the host's authentication, when a cookie does not carry it
   section={section} // a MonitorSection, from the address
   onSectionChange={navigateToSection}
-  sections={[...DEFAULT_MONITOR_SECTIONS, 'requests', 'access']}
+  sections={[...DEFAULT_MONITOR_SECTIONS, 'requests', 'usage', 'access']}
   canManageAccess={isAdmin}
 />;
 ```

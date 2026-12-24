@@ -34,6 +34,11 @@ export interface RequestsChartProps {
    */
   nameOf?: (key: string) => string;
   /**
+   * What each slot is called.
+   * @default undefined — its time
+   */
+  slotNames?: string[];
+  /**
    * What a screen reader is told the chart shows.
    */
   label: string;
@@ -50,13 +55,14 @@ export interface RequestsChartProps {
  * @returns The chart, or a note when no request came in the period.
  */
 export function RequestsChart(props: RequestsChartProps) {
-  const { stats, groups, nameOf = groupName, label, height = 220 } = props;
+  const { stats, groups, slotNames, nameOf = groupName } = props;
+  const { label, height = 220 } = props;
   const container = useRef<HTMLDivElement>(null);
   const { width } = useContainerSize(container);
   const [tracked, setTracked] = useState<ChartTrackEvent | null>(null);
   const categories = useMemo(
-    () => slotLabels(stats.slots, stats.bucket),
-    [stats.slots, stats.bucket],
+    () => slotNames ?? slotLabels(stats.slots, stats.bucket),
+    [slotNames, stats.slots, stats.bucket],
   );
   const series = useMemo(() => {
     const lines = new Array<ChartSeries>(groups.length);

@@ -9,6 +9,7 @@ import { JobsTable } from '../jobs/JobsTable.tsx';
 import { LogsViewer } from '../logs/LogsViewer.tsx';
 import { RequestsPanel } from '../requests/RequestsPanel.tsx';
 import type { MonitorStatus } from '../types.ts';
+import { UsagePanel } from '../usage/UsagePanel.tsx';
 
 import type { MonitorSection } from './sections.ts';
 
@@ -33,7 +34,7 @@ export interface SectionBodyProps {
 }
 
 /**
- * The section on show: the requests, the access rules and the logs read
+ * The section on show: the requests, the usage, the access rules and the logs read
  * their own data; the others are drawn from the status.
  * @param props - See {@link SectionBodyProps}.
  * @returns The section.
@@ -50,6 +51,7 @@ export function SectionBody(props: SectionBodyProps) {
     onStart,
   } = props;
   if (section === 'requests') return <RequestsPanel client={client} />;
+  if (section === 'usage') return <UsagePanel client={client} />;
   if (section === 'access') {
     return <AccessPanel client={client} canManage={canManageAccess} />;
   }

@@ -10,32 +10,33 @@ import { DAY, HOUR } from './requestStatistics.ts';
 export interface RequestRetention {
   /**
    * How long a request is kept, in milliseconds.
-   * @default 2592000000 — thirty days
+   * @default 7776000000 — ninety days
    */
   requestsMs?: number;
   /**
    * The most requests kept, whatever their age. Counted by id, so roughly.
-   * @default 1000000
+   * @default 10000000
    */
   maxRequests?: number;
   /**
-   * How long the counts are kept, in milliseconds.
-   * @default 34560000000 — four hundred days
+   * How long the counts by hour, by address and by rule are kept, in
+   * milliseconds.
+   * @default undefined — for good
    */
   countsMs?: number;
 }
 
 /**
- * How long the counts are kept by default, in milliseconds.
+ * How long a request is kept by default, in milliseconds.
  */
-export const COUNTS_MS = 400 * DAY;
+export const REQUESTS_MS = 90 * DAY;
 
 const CHUNK = 5000;
 
 /**
  * Delete the requests past their retention, a few thousand at a time,
- * yielding between, and the counts by hour, by address and by rule past
- * theirs.
+ * yielding between, and the counts by hour, by address and by rule past theirs,
+ * when they have one.
  * @param statements - the store's statements
  * @param now - the current instant, in unix milliseconds
  * @param retention - how long they are kept
@@ -47,9 +48,9 @@ export async function pruneRequests(
   retention: RequestRetention,
 ): Promise<number> {
   const {
-    requestsMs = 30 * DAY,
-    maxRequests = 1_000_000,
-    countsMs = COUNTS_MS,
+    requestsMs = REQUESTS_MS,
+    maxRequests = 10_000_000,
+    countsMs,
   } = retention;
   let deleted = 0;
   const maxId = statements.maxId.get()?.id ?? null;
@@ -64,9 +65,11 @@ export async function pruneRequests(
       await setImmediate();
     }
   }
-  const oldest = now - countsMs;
-  statements.deleteHoursBefore.run(Math.floor(oldest / HOUR) * HOUR);
-  statements.deleteDaysBefore.run(dayOf(oldest));
-  statements.deleteRuleDaysBefore.run(dayOf(oldest));
+  if (countsMs !== undefined) {
+    const oldest = now - countsMs;
+    statements.deleteHoursBefore.run(Math.floor(oldest / HOUR) * HOUR);
+    statements.deleteDaysBefore.run(dayOf(oldest));
+    statements.deleteRuleDaysBefore.run(dayOf(oldest));
+  }
   return deleted;
 }

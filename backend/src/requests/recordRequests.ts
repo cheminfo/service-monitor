@@ -2,9 +2,12 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import { parseAddress } from '../access/addressRange.ts';
 import type { StoreSource } from '../plugin.ts';
+import { hostOf } from '../restore/hostOf.ts';
+import { restoreOnReady } from '../restore/restoreRequests.ts';
 import { deferredWrite } from '../store/deferredWrite.ts';
 import { storeOpener } from '../store/storeOpener.ts';
 
+import type { RequestRetention } from './requestRetention.ts';
 import { requestState } from './requestState.ts';
 import type { RequestRow } from './requestStatements.ts';
 
@@ -26,6 +29,19 @@ export interface RequestRecordingOptions {
    * @default 1000
    */
   flushMs?: number;
+  /**
+   * The folder of the logs given to `apacheLogs` of fastify-apache-logs,
+   * usually `data/logs`. A new store is filled from its `http/access_log`
+   * files while the server answers. `match` is not asked about their lines.
+   * @default undefined — a new store starts empty
+   */
+  logsDirectory?: string;
+  /**
+   * How long the plugin keeps the requests: older ones are only counted when
+   * they are read from the access log.
+   * @default ninety days; the counts for good
+   */
+  retention?: RequestRetention;
 }
 
 /**
@@ -49,8 +65,11 @@ export function recordRequests(
   fastify: FastifyInstance,
   options: RequestRecordingOptions,
 ): void {
-  const { match, flushMs = 1000 } = options;
+  const { match, flushMs = 1000, logsDirectory, retention } = options;
   const store = storeOpener(options.store);
+  if (logsDirectory !== undefined) {
+    restoreOnReady(fastify, { store, logsDirectory, retention });
+  }
   let pending: RequestRow[] = [];
 
   const flush = async () => {
@@ -110,5 +129,18 @@ function rowOf(request: FastifyRequest, reply: FastifyReply): RequestRow {
     source: state.source ?? '',
     detail: state.detail === null ? null : JSON.stringify(state.detail),
     userAgent: userAgent === undefined ? null : userAgent.slice(0, 200),
+    bytes: Number(reply.getHeader('content-length')) || 0,
+    referrer: referrerOf(request),
   };
+}
+
+/**
+ * The host of the page that sent a request. A page of another site often
+ * names only its origin.
+ * @param request - the request
+ * @returns it, or `''` when there is none
+ */
+function referrerOf(request: FastifyRequest): string {
+  const { referer, origin } = request.headers;
+  return hostOf(referer ?? origin ?? '');
 }
