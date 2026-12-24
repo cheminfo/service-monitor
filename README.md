@@ -151,7 +151,7 @@ await fastify.register(serviceMonitorPlugin, {
 | `GET /host`        | the machine's processor, memory and data volume, and the container's when it runs in one                                    |
 | `GET /jobs`        | every job the processes declared: when it runs, its last run, its next, and the run going on                                |
 | `POST /jobs/:id`   | ask the process running a job to run it: 202 with when, 404 for a job nobody declares, 409 for one that only runs by itself |
-| `GET /status`      | the health checks, the machine, every process and every job, read at one instant: what a monitor page shows but the lines   |
+| `GET /status`      | the health checks, the machine, every process and every job, read at one instant: what the System page shows but the lines  |
 
 `GET /status` judges the data volume, the container's memory, whether every
 process reports and every role in `expectedRoles` runs, whether every job runs
@@ -410,8 +410,10 @@ import { ServiceMonitor } from 'service-monitor-frontend';
 />;
 ```
 
-`<ServiceMonitor>` is the whole page: a tab per section, the status read again
-every ten seconds while it is on show. Give it the same `fetcher` at every
+`<ServiceMonitor>` is the whole System page: a tab per section, the status read
+again every ten seconds while it is on show. Every site calls it System, at
+`/system`, and has its tabs in one order: Overview, Requests, Usage, Access,
+Jobs, Processes, Logs, then the site's own. Give it the same `fetcher` at every
 render. The Jobs tab lists every job: what it does, the process running it,
 when it runs, how its last run went and when it runs next, or what it is doing
 now; with `canStartJobs`, a button runs it now, asking first for a job that
@@ -433,6 +435,11 @@ dialog too.
 `<HealthChecks>`, `<RequestsPanel>` and `<AccessPanel>` are its parts, for a
 host whose page holds more. The panels are styled with
 the tokens of react-cheminfo's `chrome.css`.
+
+A site adds to the page rather than building its own around these parts:
+`hostSections` are tabs of its own, after Logs in the order given, and
+`sectionPanels` are panels of its own in the shared sections. See the
+[package's README](./frontend/README.md).
 
 ```tsx
 import { AccessStatus } from 'service-monitor-frontend';
