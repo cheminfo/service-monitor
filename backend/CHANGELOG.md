@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-backend-v0.10.0...service-monitor-backend-v0.11.0) (2026-12-24)
+
+
+### Features
+
+* answer the health of the server at /health to a token ([#22](https://github.com/cheminfo/service-monitor/issues/22)) ([2dfe764](https://github.com/cheminfo/service-monitor/commit/2dfe764ec2473504c3d75ed7e0d9c8b33eb4b2f6))
+
 ## [0.10.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-backend-v0.9.0...service-monitor-backend-v0.10.0) (2026-12-24)
 
 
