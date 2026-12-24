@@ -1,5 +1,6 @@
 import { Spinner } from '@blueprintjs/core';
 
+import { DataPanel } from '../DataPanel.tsx';
 import { HealthChecks } from '../HealthChecks.tsx';
 import { HostPanel } from '../HostPanel.tsx';
 import { ProcessesTable } from '../ProcessesTable.tsx';
@@ -101,10 +102,18 @@ function StatusSection(props: {
   }
   return (
     <div className="monitor-grid">
-      <section className="monitor-panel" aria-labelledby="monitor-health">
-        <h2 id="monitor-health">Health</h2>
-        <HealthChecks checks={status.checks} />
-      </section>
+      <div className="monitor-column">
+        <section className="monitor-panel" aria-labelledby="monitor-health">
+          <h2 id="monitor-health">Health</h2>
+          <HealthChecks checks={status.checks} />
+        </section>
+        {status.data !== undefined && (
+          <section className="monitor-panel" aria-labelledby="monitor-data">
+            <h2 id="monitor-data">Data</h2>
+            <DataPanel data={status.data} now={status.readAt} />
+          </section>
+        )}
+      </div>
       <section className="monitor-panel" aria-labelledby="monitor-machine">
         <h2 id="monitor-machine">Machine</h2>
         <HostPanel host={status.host} />

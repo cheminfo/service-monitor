@@ -212,6 +212,67 @@ export interface HostMetrics {
 }
 
 /**
+ * What the data directory of the service holds.
+ */
+export interface DataUsage {
+  /**
+   * When it was measured, in unix milliseconds: up to a minute ago, more for
+   * a directory that takes long to walk.
+   */
+  measuredAt: number;
+  /**
+   * Every file of the directory, the databases and the logs included, in bytes.
+   */
+  size: number;
+  files: number;
+  /**
+   * The SQLite databases, the largest first.
+   */
+  databases: DatabaseUsage[];
+  /**
+   * The folders of the `logs` folder that hold files, by name: `http`, `service`.
+   */
+  logs: LogsUsage[];
+}
+
+/**
+ * A SQLite database.
+ */
+export interface DatabaseUsage {
+  /**
+   * Its path in the data directory.
+   */
+  path: string;
+  /**
+   * With its write-ahead log, in bytes.
+   */
+  size: number;
+}
+
+/**
+ * The files of a folder of the `logs` folder.
+ */
+export interface LogsUsage {
+  /**
+   * Its name; empty for the files directly in `logs`.
+   */
+  folder: string;
+  /**
+   * In bytes.
+   */
+  size: number;
+  files: number;
+  /**
+   * The day of the oldest file, `YYYY-MM-DD`: the one in its name, or the one it was last written.
+   */
+  firstDay: string;
+  /**
+   * When a file was last written, in unix milliseconds.
+   */
+  lastAt: number;
+}
+
+/**
  * One judgement of the service.
  */
 export interface HealthCheck {
@@ -240,6 +301,10 @@ export interface MonitorStatus {
    */
   checks: HealthCheck[];
   host: HostMetrics;
+  /**
+   * What the data directory holds; absent when the host names none, or while it is first measured.
+   */
+  data?: DataUsage;
   processes: ProcessView[];
   /**
    * Every job the processes declared, with its last run and its next.

@@ -1,6 +1,7 @@
 export { LogsViewer } from './logs/LogsViewer.tsx';
 export type { LogsViewerProps } from './logs/LogsViewer.tsx';
 export { HealthChecks } from './HealthChecks.tsx';
+export { DataPanel } from './DataPanel.tsx';
 export { HostPanel } from './HostPanel.tsx';
 export { ProcessesTable } from './ProcessesTable.tsx';
 export { JobsTable } from './jobs/JobsTable.tsx';

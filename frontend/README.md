@@ -29,7 +29,7 @@ import {
 
 `<ServiceMonitor>` is the whole page: a tab per section, the status read again
 every ten seconds while it is on show. Give it the same `fetcher` at every
-render. `<LogsViewer>`, `<ProcessesTable>`, `<JobsTable>`, `<HostPanel>`,
+render. `<LogsViewer>`, `<ProcessesTable>`, `<JobsTable>`, `<HostPanel>`, `<DataPanel>`,
 `<HealthChecks>`, `<RequestsPanel>` and `<AccessPanel>` are its parts, for a host whose page holds more. `<AccessStatus url="/v1/access/status" />` is a public page: what the reader's address, and a token it types, may send. The panels are styled with
 the tokens of react-cheminfo's `chrome.css`.
 

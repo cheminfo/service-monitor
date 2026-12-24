@@ -106,8 +106,8 @@ export interface ServiceMonitorPluginOptions extends MonitorStatusOptions {
  * - `GET /host` — the machine's processor, memory and data volume;
  * - `GET /jobs` — every job the processes run, its last run and its next;
  * - `POST /jobs/:id` — ask the process running a job to run it;
- * - `GET /status` — the health checks, the machine, the processes and the
- *   jobs at once;
+ * - `GET /status` — the health checks, the machine, what the data directory
+ *   holds, the processes and the jobs at once;
  * - `GET /requests`, `GET /requests/stats`, `GET /requests/addresses` and
  *   `GET /requests/refused` — the requests `recordRequests` keeps, their
  *   statistics, the busiest addresses and the refused ones;
@@ -156,7 +156,7 @@ function registerRoutes(
 ): void {
   const {
     preHandler,
-    dataDirectory = process.cwd(),
+    dataDirectory,
     expectedRoles,
     mainRole,
     checks,
@@ -213,7 +213,7 @@ function registerRoutes(
         summary: "The machine's processor, memory and data volume",
       }),
     },
-    () => readHostMetrics(dataDirectory),
+    () => readHostMetrics(dataDirectory ?? process.cwd()),
   );
 
   fastify.get(

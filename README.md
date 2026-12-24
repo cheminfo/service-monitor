@@ -5,12 +5,12 @@ under them — kept in one SQLite file every process writes to, and read from on
 page — and the accounts that sign in to read it. Four npm packages from one
 repository, like [sqlite3-viewer](https://github.com/cheminfo/sqlite3-viewer):
 
-| Package                                            | What it does                                                                                                                                                                  |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`service-monitor-backend`](./backend)             | The store, a pino destination, a heartbeat, a job runner, the machine's figures, generic health checks, request statistics, address rules, and a Fastify plugin.              |
-| [`service-monitor-frontend`](./frontend)           | `<LogsViewer>`, `<ProcessesTable>`, `<JobsTable>`, `<HostPanel>`, `<HealthChecks>`, `<RequestsPanel>`, `<AccessPanel>` and `<AccessStatus>`, on Blueprint and react-cheminfo. |
-| [`service-accounts-backend`](./accounts-backend)   | The accounts of a site, with three roles: PBKDF2 passwords, 400-day signed sessions, a SQLite store, the routes, a guard by role, and the administrator the `.env` defines.   |
-| [`service-accounts-frontend`](./accounts-frontend) | `<SignInGate>`, `<SignInForm>`, `<SignInDialog>`, `<AccountsPage>` and `<AccountMenu>`, on Blueprint and react-cheminfo, in react-cheminfo's five languages.                  |
+| Package                                            | What it does                                                                                                                                                                                 |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`service-monitor-backend`](./backend)             | The store, a pino destination, a heartbeat, a job runner, the machine's figures, generic health checks, request statistics, address rules, and a Fastify plugin.                             |
+| [`service-monitor-frontend`](./frontend)           | `<LogsViewer>`, `<ProcessesTable>`, `<JobsTable>`, `<HostPanel>`, `<DataPanel>`, `<HealthChecks>`, `<RequestsPanel>`, `<AccessPanel>` and `<AccessStatus>`, on Blueprint and react-cheminfo. |
+| [`service-accounts-backend`](./accounts-backend)   | The accounts of a site, with three roles: PBKDF2 passwords, 400-day signed sessions, a SQLite store, the routes, a guard by role, and the administrator the `.env` defines.                  |
+| [`service-accounts-frontend`](./accounts-frontend) | `<SignInGate>`, `<SignInForm>`, `<SignInDialog>`, `<AccountsPage>` and `<AccountMenu>`, on Blueprint and react-cheminfo, in react-cheminfo's five languages.                                 |
 
 Each pair talks only through its routes, and each side holds the contract in
 its own `types.ts` (the accounts also share `rules.ts`). The accounts do not
@@ -159,6 +159,11 @@ on time, and the errors of the last hour; `checks` adds the host's own.
 `readMonitorStatus` reads the same for a host that composes a status of its
 own, and `diskCheck`, `memoryCheck`, `processChecks`, `jobChecks`,
 `logErrorsCheck` and `sortChecks` are the pieces.
+
+With a `dataDirectory`, it also answers what the directory holds: its size,
+each SQLite database with its write-ahead log, and each folder of its
+`logs` with the first day and the last write. It is measured behind the
+readings, at most once a minute, and less often when it takes long.
 
 ### Jobs
 
@@ -424,7 +429,7 @@ bit, its limits as a tree of its own lines with a Token box on each, a line
 for a route or a part added from a menu only where it differs from the line
 for every route, and its tokens listed, created and shown at once, in its
 dialog too.
-`<LogsViewer>`, `<ProcessesTable>`, `<JobsTable>`, `<HostPanel>`,
+`<LogsViewer>`, `<ProcessesTable>`, `<JobsTable>`, `<HostPanel>`, `<DataPanel>`,
 `<HealthChecks>`, `<RequestsPanel>` and `<AccessPanel>` are its parts, for a
 host whose page holds more. The panels are styled with
 the tokens of react-cheminfo's `chrome.css`.
