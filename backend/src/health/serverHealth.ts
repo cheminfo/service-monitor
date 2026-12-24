@@ -1,19 +1,14 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { hashToken } from '../access/accessToken.ts';
+import type { HealthProcess, ServerHealth } from '../healthTypes.ts';
 import type { HostReader } from '../host/hostMetrics.ts';
 import type { StoreSource } from '../plugin.ts';
 import { statsPeriod } from '../requests/requestStatistics.ts';
 import { documented } from '../routeSchema.ts';
 import type { MonitorStore } from '../store/MonitorStore.ts';
 import { storeOpener } from '../store/storeOpener.ts';
-import type {
-  HealthCheck,
-  HealthProcess,
-  MonitorStatus,
-  RequestCounts,
-  ServerHealth,
-} from '../types.ts';
+import type { HealthCheck, MonitorStatus, RequestCounts } from '../types.ts';
 
 import type { MonitorStatusOptions } from './status.ts';
 import { readMonitorStatus } from './status.ts';

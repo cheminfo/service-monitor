@@ -5,8 +5,8 @@ import { expect, onTestFinished, test } from 'vitest';
 
 import type { ServerHealthOptions } from '../health/serverHealth.ts';
 import { registerServerHealth } from '../health/serverHealth.ts';
+import type { ServerHealth } from '../healthTypes.ts';
 import type { MonitorStore } from '../store/MonitorStore.ts';
-import type { ServerHealth } from '../types.ts';
 
 import { openStore, requestRow } from './fixtures.ts';
 
