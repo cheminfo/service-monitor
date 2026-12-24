@@ -9,6 +9,7 @@ export type { JobsTableProps } from './jobs/JobsTable.tsx';
 export { RUN_TAGS, scheduleWords, spellInterval } from './jobs/jobWords.ts';
 export { ServiceMonitor } from './page/ServiceMonitor.tsx';
 export type { ServiceMonitorProps } from './page/ServiceMonitor.tsx';
+export type { HostReading, HostSection } from './page/hostSections.ts';
 export {
   DEFAULT_MONITOR_SECTIONS,
   MONITOR_SECTIONS,

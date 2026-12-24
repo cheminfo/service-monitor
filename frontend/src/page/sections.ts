@@ -1,11 +1,12 @@
 /**
- * The sections of a monitor page.
+ * The shared sections of a System page.
  */
 export type MonitorSection =
   'overview' | 'requests' | 'usage' | 'access' | 'jobs' | 'processes' | 'logs';
 
 /**
- * The sections, in the order the tabs list them.
+ * The shared sections, in the order the tabs list them on every site. A
+ * host's own come after them.
  */
 export const MONITOR_SECTIONS: ReadonlyArray<{
   id: MonitorSection;

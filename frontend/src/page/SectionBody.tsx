@@ -1,4 +1,5 @@
 import { Spinner } from '@blueprintjs/core';
+import type { ReactNode } from 'react';
 
 import { DataPanel } from '../DataPanel.tsx';
 import { HealthChecks } from '../HealthChecks.tsx';
@@ -34,15 +35,34 @@ export interface SectionBodyProps {
   statusError: string | undefined;
   onStart: ((id: string) => void) | undefined;
   renderRequestPicture: RequestPicture | undefined;
+  /**
+   * The host's own panel of the section, if any.
+   */
+  panel: ReactNode;
 }
 
 /**
- * The section on show: the requests, the usage, the access rules and the logs read
- * their own data; the others are drawn from the status.
+ * The section on show, with the host's own panel of it: under the machine in
+ * the overview, below the section in the others.
  * @param props - See {@link SectionBodyProps}.
  * @returns The section.
  */
 export function SectionBody(props: SectionBodyProps) {
+  return (
+    <>
+      <SharedSection {...props} />
+      {props.section !== 'overview' && props.panel}
+    </>
+  );
+}
+
+/**
+ * The shared part of a section: the requests, the usage, the access rules and the logs read
+ * their own data; the others are drawn from the status.
+ * @param props - See {@link SectionBodyProps}.
+ * @returns The section.
+ */
+function SharedSection(props: SectionBodyProps) {
   const {
     section,
     client,
@@ -53,6 +73,7 @@ export function SectionBody(props: SectionBodyProps) {
     statusError,
     onStart,
     renderRequestPicture,
+    panel,
   } = props;
   if (section === 'requests') {
     return (
@@ -77,7 +98,14 @@ export function SectionBody(props: SectionBodyProps) {
   if (status === undefined) {
     return statusError === undefined ? <Spinner size={24} /> : null;
   }
-  return <StatusSection section={section} status={status} onStart={onStart} />;
+  return (
+    <StatusSection
+      section={section}
+      status={status}
+      onStart={onStart}
+      panel={panel}
+    />
+  );
 }
 
 /**
@@ -86,14 +114,16 @@ export function SectionBody(props: SectionBodyProps) {
  * @param props.section - Which one is on show.
  * @param props.status - What the server last answered.
  * @param props.onStart - Asks for a job, for a reader allowed to.
+ * @param props.panel - The host's own panel of the overview, if any.
  * @returns The section.
  */
 function StatusSection(props: {
   section: MonitorSection;
   status: MonitorStatus;
   onStart: ((id: string) => void) | undefined;
+  panel: ReactNode;
 }) {
-  const { section, status, onStart } = props;
+  const { section, status, onStart, panel } = props;
   if (section === 'jobs') {
     return (
       <section className="monitor-panel" aria-labelledby="monitor-jobs">
@@ -110,6 +140,12 @@ function StatusSection(props: {
       </section>
     );
   }
+  const machine = (
+    <section className="monitor-panel" aria-labelledby="monitor-machine">
+      <h2 id="monitor-machine">Machine</h2>
+      <HostPanel host={status.host} />
+    </section>
+  );
   return (
     <div className="monitor-grid">
       <div className="monitor-column">
@@ -124,10 +160,14 @@ function StatusSection(props: {
           </section>
         )}
       </div>
-      <section className="monitor-panel" aria-labelledby="monitor-machine">
-        <h2 id="monitor-machine">Machine</h2>
-        <HostPanel host={status.host} />
-      </section>
+      {panel === undefined ? (
+        machine
+      ) : (
+        <div className="monitor-column">
+          {machine}
+          {panel}
+        </div>
+      )}
     </div>
   );
 }
