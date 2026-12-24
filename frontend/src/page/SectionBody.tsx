@@ -9,6 +9,7 @@ import type { MonitorClient } from '../apiClient.ts';
 import { JobsTable } from '../jobs/JobsTable.tsx';
 import { LogsViewer } from '../logs/LogsViewer.tsx';
 import { RequestsPanel } from '../requests/RequestsPanel.tsx';
+import type { RequestPicture } from '../requests/requestCells.tsx';
 import type { MonitorStatus } from '../types.ts';
 import { UsagePanel } from '../usage/UsagePanel.tsx';
 
@@ -32,6 +33,7 @@ export interface SectionBodyProps {
    */
   statusError: string | undefined;
   onStart: ((id: string) => void) | undefined;
+  renderRequestPicture: RequestPicture | undefined;
 }
 
 /**
@@ -50,8 +52,16 @@ export function SectionBody(props: SectionBodyProps) {
     status,
     statusError,
     onStart,
+    renderRequestPicture,
   } = props;
-  if (section === 'requests') return <RequestsPanel client={client} />;
+  if (section === 'requests') {
+    return (
+      <RequestsPanel
+        client={client}
+        renderRequestPicture={renderRequestPicture}
+      />
+    );
+  }
   if (section === 'usage') return <UsagePanel client={client} />;
   if (section === 'access') {
     return <AccessPanel client={client} canManage={canManageAccess} />;

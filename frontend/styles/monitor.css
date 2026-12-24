@@ -466,8 +466,45 @@
   gap: 0.5rem;
 }
 
+.monitor-filters__layout {
+  margin-left: auto;
+}
+
 .monitor-requests__path {
   word-break: break-all;
+}
+
+.monitor-request-grid {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+}
+
+.monitor-request-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 0.8125rem;
+  gap: 0.25rem;
+}
+
+/* The host's picture, centred in a box of the same height on every card. */
+.monitor-request-card__picture {
+  display: flex;
+  min-height: 7.5rem;
+  align-items: center;
+  justify-content: center;
+}
+
+.monitor-request-card__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
 }
 
 .monitor-requests__path details {

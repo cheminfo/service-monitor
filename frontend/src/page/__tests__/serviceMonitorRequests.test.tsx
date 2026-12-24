@@ -164,6 +164,66 @@ test('the requests tab shows the totals, the sources, the routes and the latest 
   expect(textsOf(host, '.monitor-note')).toContain(
     'Only /v1/predict/proton with spinus.',
   );
+  expect(host.querySelector('[aria-label="Show the requests as"]')).toBeNull();
+});
+
+test('a host that draws a request offers a grid of cards, each with its picture', async () => {
+  const refused: RequestEntry = {
+    ...REQUEST,
+    id: 42,
+    status: 429,
+    access: 'limited',
+    refusal: 'limit',
+    source: null,
+    detail: null,
+  };
+  const { fetcher } = fakeMonitor((route) => {
+    if (route === '/requests/stats') return STATS;
+    return { requests: [REQUEST, refused], nextBefore: null };
+  });
+  const { host } = mount(
+    <ServiceMonitor
+      apiBasePath={BASE_PATH}
+      fetcher={fetcher}
+      sections={SECTIONS}
+      section="requests"
+      renderRequestPicture={(request) =>
+        request.detail === null ? null : (
+          <span className="picture">{String(request.detail.algorithm)}</span>
+        )
+      }
+    />,
+  );
+  await advance();
+
+  expect(textsOf(host, '[data-testid="monitor-request"]')).toHaveLength(2);
+  expect(host.querySelector('[data-testid="monitor-request-card"]')).toBeNull();
+
+  click(byText(host, 'button', 'Grid'));
+  await advance();
+
+  expect(host.querySelector('[data-testid="monitor-request"]')).toBeNull();
+  expect(textsOf(host, '.picture')).toStrictEqual(['spinus']);
+  expect(
+    textsOf(host, '[data-testid="monitor-request-card"] > div'),
+  ).toStrictEqual([
+    'spinus',
+    '14:03:02200420msspinus',
+    'GET /v1/predict/protonspinus',
+    '198.51.100.7',
+    'Served Lab',
+    'Detail{\n  "algorithm": "spinus"\n}',
+    '',
+    '14:03:02429420msunnamed',
+    'GET /v1/predict/protonspinus',
+    '198.51.100.7',
+    'Over its limit Lab',
+  ]);
+
+  click(byText(host, 'button', 'Table'));
+  await advance();
+
+  expect(textsOf(host, '[data-testid="monitor-request"]')).toHaveLength(2);
 });
 
 test('the access tab says what the rules make of an address on each route, and starts a rule', async () => {

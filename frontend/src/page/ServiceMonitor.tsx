@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { formatRelativeTime } from 'react-cheminfo/core';
 
 import { createMonitorClient } from '../apiClient.ts';
+import type { RequestPicture } from '../requests/requestCells.tsx';
 import type { MonitorStatus } from '../types.ts';
 
 import { SectionBody } from './SectionBody.tsx';
@@ -62,6 +63,13 @@ export interface ServiceMonitorProps {
    * @default false
    */
   canManageAccess?: boolean;
+  /**
+   * Draws what a request asked for, such as the molecule it sent, from its
+   * `detail`. When given, the latest requests can be shown as a grid of
+   * cards, each with its picture.
+   * @default undefined — the latest requests are a table
+   */
+  renderRequestPicture?: RequestPicture;
 }
 
 /**
@@ -81,6 +89,7 @@ export function ServiceMonitor(props: ServiceMonitorProps) {
     canStartJobs = false,
     sections = DEFAULT_MONITOR_SECTIONS,
     canManageAccess = false,
+    renderRequestPicture,
   } = props;
   const [ownSection, setOwnSection] = useState<MonitorSection>('overview');
   const [startError, setStartError] = useState<string>();
@@ -144,6 +153,7 @@ export function ServiceMonitor(props: ServiceMonitorProps) {
         status={status}
         statusError={error}
         onStart={canStartJobs ? startJob : undefined}
+        renderRequestPicture={renderRequestPicture}
       />
     </div>
   );

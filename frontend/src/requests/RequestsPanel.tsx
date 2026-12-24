@@ -24,6 +24,7 @@ import {
   periodBounds,
   sourceColumns,
 } from './period.ts';
+import type { RequestPicture } from './requestCells.tsx';
 import type { RequestFilters } from './requestSearch.ts';
 import { useLoaded } from './useLoaded.ts';
 
@@ -42,14 +43,29 @@ const CHART_LABELS: Readonly<Record<GroupBy, string>> = {
 };
 
 /**
+ * What the requests panel reads, and how it draws a request.
+ */
+export interface RequestsPanelProps {
+  /**
+   * Reads the routes.
+   */
+  client: MonitorClient;
+  /**
+   * Draws what a request asked for, such as the molecule it sent. When given,
+   * the latest requests can be shown as a grid of cards.
+   * @default undefined — the latest requests are a table
+   */
+  renderRequestPicture?: RequestPicture;
+}
+
+/**
  * The requests the service answered: their counts over a period, by source,
  * by access or by route, the routes' totals, and the latest requests.
- * @param props - The monitor's client.
- * @param props.client - Reads the routes.
+ * @param props - See {@link RequestsPanelProps}.
  * @returns The panel.
  */
-export function RequestsPanel(props: { client: MonitorClient }) {
-  const { client } = props;
+export function RequestsPanel(props: RequestsPanelProps) {
+  const { client, renderRequestPicture } = props;
   const [period, setPeriod] = useState<PeriodId>('day');
   const [groupBy, setGroupBy] = useState<GroupBy>('source');
   const [readAt, setReadAt] = useState(() => Date.now());
@@ -122,6 +138,7 @@ export function RequestsPanel(props: { client: MonitorClient }) {
             filters={filters}
             onFiltersChange={setFilters}
             now={readAt}
+            renderPicture={renderRequestPicture}
           />
         </>
       )}

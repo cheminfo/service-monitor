@@ -23,6 +23,13 @@ export type {
   RequestStatsQuery,
 } from './requests/requestSearch.ts';
 export { RequestsPanel } from './requests/RequestsPanel.tsx';
+export type { RequestsPanelProps } from './requests/RequestsPanel.tsx';
+export { RequestGrid } from './requests/RequestGrid.tsx';
+export type { RequestGridProps } from './requests/RequestGrid.tsx';
+export type {
+  RequestFilterLinks,
+  RequestPicture,
+} from './requests/requestCells.tsx';
 export { RequestsChart } from './requests/RequestsChart.tsx';
 export type { RequestsChartProps } from './requests/RequestsChart.tsx';
 export { RequestTable } from './requests/RequestTable.tsx';

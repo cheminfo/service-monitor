@@ -1,13 +1,29 @@
-import { Button, Callout, InputGroup } from '@blueprintjs/core';
+import {
+  Button,
+  Callout,
+  InputGroup,
+  SegmentedControl,
+} from '@blueprintjs/core';
+import type { IconName } from '@blueprintjs/icons';
 import { useCallback, useState } from 'react';
 
 import type { MonitorClient } from '../apiClient.ts';
 import type { RequestEntry } from '../types.ts';
 
 import { RequestFilterSelects } from './RequestFilterSelects.tsx';
+import { RequestGrid } from './RequestGrid.tsx';
 import { RequestTable } from './RequestTable.tsx';
+import type { RequestPicture } from './requestCells.tsx';
 import type { RequestFilters } from './requestSearch.ts';
 import { messageOf, useLoaded } from './useLoaded.ts';
+
+type RequestLayout = 'table' | 'grid';
+
+const LAYOUTS: Array<{ value: RequestLayout; label: string; icon: IconName }> =
+  [
+    { value: 'table', label: 'Table', icon: 'th-list' },
+    { value: 'grid', label: 'Grid', icon: 'grid-view' },
+  ];
 
 /**
  * Where a list of requests reads them, and what it offers to filter by.
@@ -27,6 +43,12 @@ export interface RequestListProps {
    * The current instant, in unix milliseconds.
    */
   now: number;
+  /**
+   * Draws what a request asked for. When given, a toggle shows the requests
+   * as a grid of cards, each with its picture.
+   * @default undefined — the requests are a table
+   */
+  renderPicture?: RequestPicture;
 }
 
 /**
@@ -36,8 +58,10 @@ export interface RequestListProps {
  * @returns The list.
  */
 export function RequestList(props: RequestListProps) {
-  const { client, sources, filters, onFiltersChange, now } = props;
+  const { client, sources, filters, onFiltersChange, now, renderPicture } =
+    props;
   const [address, setAddress] = useState(filters.address ?? '');
+  const [layout, setLayout] = useState<RequestLayout>('table');
   const load = useCallback(() => client.requests(filters), [client, filters]);
   const { value, error } = useLoaded(load);
   const [older, setOlder] = useState<{
@@ -57,6 +81,11 @@ export function RequestList(props: RequestListProps) {
     setOlder(undefined);
     onFiltersChange(next);
   };
+  const pickAddress = (picked: string) => {
+    setAddress(picked);
+    change({ ...filters, address: picked });
+  };
+  const pickRule = (ruleId: number) => change({ ...filters, ruleId });
   const readOlder = () => {
     if (nextBefore === null) return;
     setOlderError(undefined);
@@ -115,6 +144,16 @@ export function RequestList(props: RequestListProps) {
             }}
           />
         )}
+        {renderPicture !== undefined && (
+          <SegmentedControl
+            className="monitor-filters__layout"
+            size="small"
+            aria-label="Show the requests as"
+            options={LAYOUTS}
+            value={layout}
+            onValueChange={(value) => setLayout(value as RequestLayout)}
+          />
+        )}
       </form>
       {filters.route !== undefined && (
         <p className="monitor-note">
@@ -134,15 +173,22 @@ export function RequestList(props: RequestListProps) {
           {error}
         </Callout>
       )}
-      <RequestTable
-        requests={requests}
-        now={now}
-        onAddress={(picked) => {
-          setAddress(picked);
-          change({ ...filters, address: picked });
-        }}
-        onRule={(ruleId) => change({ ...filters, ruleId })}
-      />
+      {renderPicture !== undefined && layout === 'grid' ? (
+        <RequestGrid
+          requests={requests}
+          now={now}
+          renderPicture={renderPicture}
+          onAddress={pickAddress}
+          onRule={pickRule}
+        />
+      ) : (
+        <RequestTable
+          requests={requests}
+          now={now}
+          onAddress={pickAddress}
+          onRule={pickRule}
+        />
+      )}
       {olderError !== undefined && (
         <Callout
           intent="danger"
