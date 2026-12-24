@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-backend-v0.8.0...service-monitor-backend-v0.9.0) (2026-12-24)
+
+
+### Features
+
+* keep the usage of every month for good, and fill a new store from the access log ([cfad84f](https://github.com/cheminfo/service-monitor/commit/cfad84f5b5ecc1ad0c281d8fffd71717c51c03aa))
+* show the requests of each route by source ([8f0280f](https://github.com/cheminfo/service-monitor/commit/8f0280f0b1d3edbdcca13a864fd0fdd24cc0f8f9))
+
 ## [0.8.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-backend-v0.7.0...service-monitor-backend-v0.8.0) (2026-12-22)
 
 
