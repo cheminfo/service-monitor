@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-frontend-v0.11.0...service-monitor-frontend-v0.12.0) (2026-12-27)
+
+
+### Features
+
+* show a read account the statistics of the site only ([3a80019](https://github.com/cheminfo/service-monitor/commit/3a80019a5ad599886453c01aed0da3ffa9636347))
+
 ## [0.11.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-frontend-v0.10.0...service-monitor-frontend-v0.11.0) (2026-12-24)
 
 
