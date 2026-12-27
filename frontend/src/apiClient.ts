@@ -26,6 +26,8 @@ import type {
   RequestAddressesResponse,
   RequestStatsResponse,
   RequestsResponse,
+  StatisticsMonthResponse,
+  StatisticsResponse,
   UsageMonthResponse,
   UsageResponse,
 } from './types.ts';
@@ -131,6 +133,11 @@ export function createMonitorClient(
     usage: () => request<UsageResponse>('/usage'),
     usageMonth: (month: string) =>
       request<UsageMonthResponse>(`/usage/${encodeURIComponent(month)}`),
+    statistics: () => request<StatisticsResponse>('/statistics'),
+    statisticsMonth: (month: string) =>
+      request<StatisticsMonthResponse>(
+        `/statistics/${encodeURIComponent(month)}`,
+      ),
     access: (period: { from?: number; to?: number } = {}) =>
       request<AccessResponse>(`/access?${searchOf(period)}`),
     checkAddress: (address: string) =>

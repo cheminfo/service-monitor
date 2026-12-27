@@ -421,6 +421,39 @@ plugin goes to `recordRequests` too.
 | `PATCH /access/rules/:id`         | `{ disabled }`: skip a rule or a token, or take it into account again                                                                     |
 | `PUT /access/settings`            | the text a refused client is told                                                                                                         |
 
+### The statistics of a site's client
+
+`serviceStatisticsPlugin` answers how much a service is used, and nothing else:
+no address, no program, no refusal, no error, nothing of the server. A site
+gives it to its client, who must not read the monitor. With
+service-accounts-backend, the client is an account with the role `read`, and
+the monitor asks for `write`:
+
+```ts
+await fastify.register(
+  async (scope) => {
+    accounts.protect(scope); // any account, the client's included
+    await scope.register(serviceStatisticsPlugin, { prefix: '/admin', store });
+  },
+  { prefix: '/v1' },
+);
+await fastify.register(
+  async (scope) => {
+    accounts.protect(scope, { role: 'write' }); // the operator
+    await scope.register(serviceMonitorPlugin, {
+      prefix: '/admin/monitor',
+      store,
+    });
+  },
+  { prefix: '/v1' },
+);
+```
+
+| Route                    | Answers                                                                       |
+| ------------------------ | ----------------------------------------------------------------------------- |
+| `GET /statistics`        | the visits, visitors and requests of every month, the refused ones left out   |
+| `GET /statistics/:month` | a month, `2026-12`, by day, by hour and by route; 404 when no request came in |
+
 ## Frontend
 
 ```tsx
@@ -463,6 +496,19 @@ dialog too.
 `<HealthChecks>`, `<RequestsPanel>` and `<AccessPanel>` are its parts, for a
 host whose page holds more. The panels are styled with
 the tokens of react-cheminfo's `chrome.css`.
+
+`<ServiceStatistics>` is the page of a site's client, over
+`serviceStatisticsPlugin`: the visits by month, by day and by hour, and the
+routes the site gives a name to.
+
+```tsx
+<ServiceStatistics
+  apiBasePath="/v1/admin" // the prefix serviceStatisticsPlugin is registered with
+  fetcher={adminFetch}
+  note="The searches and the pages of the catalog."
+  routeNames={ROUTE_NAMES} // { '/v1/items': 'Searches' }; the others are not listed
+/>
+```
 
 A site adds to the page rather than building its own around these parts:
 `hostSections` are tabs of its own, after Logs in the order given, and

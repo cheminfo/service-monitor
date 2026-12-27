@@ -42,6 +42,8 @@ export {
   syncEnvAdmin,
 } from './envAdmin.ts';
 export type { EnvAdminEnvironment, EnvAdminOutcome } from './envAdmin.ts';
+export { DEFAULT_READER_USERNAME, syncEnvReader } from './envReader.ts';
+export type { EnvReaderEnvironment } from './envReader.ts';
 export { hashPassword, verifyPassword } from './password.ts';
 export type { VerifyLegacyHash } from './password.ts';
 export {

@@ -4,6 +4,8 @@ export type {
   ServiceMonitorPluginOptions,
   StoreSource,
 } from './plugin.ts';
+export { serviceStatisticsPlugin } from './statistics/statisticsPlugin.ts';
+export type { ServiceStatisticsPluginOptions } from './statistics/statisticsPlugin.ts';
 export { MonitorStore } from './store/MonitorStore.ts';
 export type { MonitorStoreOptions } from './store/MonitorStore.ts';
 export type { LogQuery } from './store/logQuery.ts';

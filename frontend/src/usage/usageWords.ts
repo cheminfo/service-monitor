@@ -62,22 +62,27 @@ export function keyName(key: string, none: string): string {
 }
 
 /**
- * The lines of a chart, and what each of its slots is called.
+ * The slots of a chart, and what each is called.
  */
-export interface UsageSeries {
+export interface UsageSlots {
   slots: number[];
   names: string[];
+}
+
+/**
+ * The slots of a chart, and its lines.
+ */
+export interface UsageSeries extends UsageSlots {
   groups: ChartedGroup[];
 }
 
 /**
- * The requests served and refused in each of the last twelve months, the
- * months without a request included.
- * @param months - the months with a request, the newest first
- * @returns the series, the oldest month first
+ * Twelve months, those without a request included.
+ * @param last - the start of the last one, in unix milliseconds, UTC
+ * @returns the slots, the oldest month first
  */
-export function monthSeries(months: readonly UsagePeriod[]): UsageSeries {
-  const newest = new Date(months[0]?.start ?? 0);
+export function monthSlots(last: number): UsageSlots {
+  const newest = new Date(last);
   const slots: number[] = [];
   const names: string[] = [];
   for (let back = 11; back >= 0; back--) {
@@ -88,6 +93,51 @@ export function monthSeries(months: readonly UsagePeriod[]): UsageSeries {
     slots.push(start);
     names.push(SHORT_MONTH_NAME.format(start));
   }
+  return { slots, names };
+}
+
+/**
+ * The days of a month, up to its last one or to today.
+ * @param month - the month's start, in unix milliseconds, UTC
+ * @returns the slots
+ */
+export function daySlots(month: number): UsageSlots {
+  const date = new Date(month);
+  const end = Math.min(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1),
+    Date.now(),
+  );
+  const slots: number[] = [];
+  const names: string[] = [];
+  for (let start = month; start < end; start += DAY) {
+    slots.push(start);
+    names.push(dayName(start));
+  }
+  return { slots, names };
+}
+
+/**
+ * The hours of the day.
+ * @returns the slots, `00:00` to `23:00`
+ */
+export function hourSlots(): UsageSlots {
+  const slots: number[] = [];
+  const names: string[] = [];
+  for (let hour = 0; hour < 24; hour++) {
+    slots.push(hour);
+    names.push(`${String(hour).padStart(2, '0')}:00`);
+  }
+  return { slots, names };
+}
+
+/**
+ * The requests served and refused in each of the last twelve months, the
+ * months without a request included.
+ * @param months - the months with a request, the newest first
+ * @returns the series, the oldest month first
+ */
+export function monthSeries(months: readonly UsagePeriod[]): UsageSeries {
+  const { slots, names } = monthSlots(months[0]?.start ?? 0);
   return { slots, names, groups: seriesOf(slots, byStart(months)) };
 }
 
@@ -102,17 +152,7 @@ export function daySeries(
   month: number,
   days: readonly UsagePeriod[],
 ): UsageSeries {
-  const date = new Date(month);
-  const end = Math.min(
-    Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1),
-    Date.now(),
-  );
-  const slots: number[] = [];
-  const names: string[] = [];
-  for (let start = month; start < end; start += DAY) {
-    slots.push(start);
-    names.push(dayName(start));
-  }
+  const { slots, names } = daySlots(month);
   return { slots, names, groups: seriesOf(slots, byStart(days)) };
 }
 
@@ -124,12 +164,7 @@ export function daySeries(
 export function hourSeries(hours: readonly UsageGroup[]): UsageSeries {
   const counts = new Map<number, UsageCounts>();
   for (const hour of hours) counts.set(Number(hour.key), hour);
-  const slots: number[] = [];
-  const names: string[] = [];
-  for (let hour = 0; hour < 24; hour++) {
-    slots.push(hour);
-    names.push(`${String(hour).padStart(2, '0')}:00`);
-  }
+  const { slots, names } = hourSlots();
   return { slots, names, groups: seriesOf(slots, counts) };
 }
 

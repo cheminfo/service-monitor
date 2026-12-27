@@ -328,12 +328,36 @@ the Accounts page says so. Its password is hashed again only when it no longer
 verifies, so a restart that keeps it keeps its sessions. Without
 `ADMIN_PASSWORD`, no account is the `.env`'s and one line of the log says so.
 
+### `syncEnvReader`
+
+The account a site's client signs in with, to see the statistics alone. Call it
+after either of the two above:
+
+```ts
+await syncEnvReader(accountStore, fastify.log); // the store given to createServiceAccounts
+```
+
+- With `READER_PASSWORD` set, `READER_USERNAME` (`reader` when unset) exists
+  with the role `read` and signs in with that password.
+- A new `READER_PASSWORD` ends the sessions the old one opened.
+- An account of that name with a higher role is left as it is, and the log says
+  so.
+- Without `READER_PASSWORD` nothing is done: a reader created earlier stays
+  until an administrator removes it.
+
+**Check every guard before adding a reader.** `protect` lets a reader in unless
+it is given a role, and `signedIn` answers them too: ask for `write` where only
+the operator may go, such as the monitor, `/docs`, or an exemption from the
+access rules.
+
 ### The variables
 
 | Variable              | Means                                                                     | Unset                                                      |
 | --------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------- |
 | `ADMIN_USERNAME`      | the administrator the `.env` creates or defines                           | `admin`                                                    |
 | `ADMIN_PASSWORD`      | its password: the first one, or the one of every start                    | no account is created, and the log says so                 |
+| `READER_USERNAME`     | the reader the `.env` defines                                             | `reader`                                                   |
+| `READER_PASSWORD`     | its password, at every start                                              | no reader is defined                                       |
 | `COOKIE_SECRET`       | the key sessions are signed with, `openssl rand -hex 32`                  | refused in production; elsewhere a random key, one warning |
 | `ADMIN_TOKEN`         | a bearer token for scripts, acting as an administrator                    | none taken                                                 |
 | `ADMIN_SIGN_IN_LIMIT` | sign-ins per client every fifteen minutes                                 | 10                                                         |

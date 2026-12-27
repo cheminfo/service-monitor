@@ -37,6 +37,8 @@ export { RequestTable } from './requests/RequestTable.tsx';
 export type { RequestTableProps } from './requests/RequestTable.tsx';
 export { UsagePanel } from './usage/UsagePanel.tsx';
 export type { UsagePanelProps } from './usage/UsagePanel.tsx';
+export { ServiceStatistics } from './statistics/ServiceStatistics.tsx';
+export type { ServiceStatisticsProps } from './statistics/ServiceStatistics.tsx';
 export { AccessPanel } from './access/AccessPanel.tsx';
 export type { AccessPanelProps } from './access/AccessPanel.tsx';
 export { AccessStatus } from './access/AccessStatus.tsx';
