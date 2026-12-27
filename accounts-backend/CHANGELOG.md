@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/cheminfo/service-monitor/compare/service-accounts-backend-v0.5.0...service-accounts-backend-v0.6.0) (2026-12-27)
+
+
+### Features
+
+* show a read account the statistics of the site only ([3a80019](https://github.com/cheminfo/service-monitor/commit/3a80019a5ad599886453c01aed0da3ffa9636347))
+
 ## [0.5.0](https://github.com/cheminfo/service-monitor/compare/service-accounts-backend-v0.4.0...service-accounts-backend-v0.5.0) (2026-12-19)
 
 
