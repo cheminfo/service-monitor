@@ -50,6 +50,11 @@ await fastify.register(serviceMonitorPlugin, {
 });
 ```
 
+A host that keeps its lines in the store, in the standard output and in files
+makes its loggers with `createServiceLogging` from
+`service-monitor-backend/logging` instead of wiring the streams itself; `pino`
+and `fastify-apache-logs` are its optional peers.
+
 | Route              | Answers                                                                                                         |
 | ------------------ | --------------------------------------------------------------------------------------------------------------- |
 | `GET /logs`        | a page of lines, the newest first; `minLevel`, `topic` and `role` (repeatable), `q`, `before`, `after`, `limit` |

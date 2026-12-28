@@ -165,6 +165,28 @@ each SQLite database with its write-ahead log, and each folder of its
 `logs` with the first day and the last write. It is measured behind the
 readings, at most once a minute, and less often when it takes long.
 
+### The loggers of a process
+
+`service-monitor-backend/logging` makes the sink, the loggers and the files of
+a service's logs once, so a host writes no logger module of its own. `pino` and
+`fastify-apache-logs` are its optional peers.
+
+```ts
+// src/logger.ts
+import { createServiceLogging } from 'service-monitor-backend/logging';
+
+export const { createLogger, keepServiceLog, logSink } = createServiceLogging();
+```
+
+- `createLogger('import')` writes JSON lines to the standard output, to
+  `logSink` and, once `keepServiceLog(directory)` ran, to the `service` folder
+  of the logs, one file a day. Pino's own options take the same name as
+  `createLogger({ name: 'import' })`.
+- It logs at `LOG_LEVEL`, else `info`, and is silent under the test runner.
+  `createServiceLogging({ level, loggerOptions, output })` names another level,
+  adds options such as `serializers` to every logger and replaces the
+  standard output.
+
 ### Health of the server
 
 `registerServerHealth` answers `GET /health`, one address for two readers:
