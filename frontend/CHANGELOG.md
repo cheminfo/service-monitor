@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.13.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-frontend-v0.12.0...service-monitor-frontend-v0.13.0) (2026-12-28)
+
+
+### Features
+
+* add the account menu and the route entries of the operator's pages ([59b3efe](https://github.com/cheminfo/service-monitor/commit/59b3efe72aaf9c5a2d9bed7a42646d511eae999f))
+* export the operator's monitor from the main entry ([0bd511d](https://github.com/cheminfo/service-monitor/commit/0bd511dc53482bf91f308050a7eb709b3beb4ea8))
+* let a route table and a build script import the operator's page names and routes ([61a2906](https://github.com/cheminfo/service-monitor/commit/61a29067fb0b7ae113f0c1aee1fb45a5a9a3008e))
+* let the operator's monitor and menu fit a site's own layout ([391914d](https://github.com/cheminfo/service-monitor/commit/391914d6d3390ef532a94c6db96e7139f3e5df1b))
+* share the System and Accounts pages of a site ([d64e50d](https://github.com/cheminfo/service-monitor/commit/d64e50d7017597d8d4c3f6cda0adc49f515066f4))
+
 ## [0.12.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-frontend-v0.11.0...service-monitor-frontend-v0.12.0) (2026-12-27)
 
 
