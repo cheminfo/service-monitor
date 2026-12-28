@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.13.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-backend-v0.12.0...service-monitor-backend-v0.13.0) (2026-12-28)
+
+
+### Features
+
+* share the drawing of a SQLite schema ([90681b3](https://github.com/cheminfo/service-monitor/commit/90681b33b9daee7c1fb1cec30f92fb5102ed1d0f))
+* share the service logger of the backends ([23fe0c0](https://github.com/cheminfo/service-monitor/commit/23fe0c08bbda22df822763711f5abb6f5fd5a1f3))
+* share the setting aside of a store made before 0.8 ([9fb130f](https://github.com/cheminfo/service-monitor/commit/9fb130f9230a90b3448a4314cf8d7c9c780a8426))
+
 ## [0.12.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-backend-v0.11.0...service-monitor-backend-v0.12.0) (2026-12-27)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/cheminfo/service-monitor/compare/service-accounts-frontend-v0.4.1...service-accounts-frontend-v0.5.0) (2026-12-28)
+
+
+### Features
+
+* let a site with no operator pass no session ([d6cac91](https://github.com/cheminfo/service-monitor/commit/d6cac91d76bf4303e8595e829077826402ddf215))
+
 ## [0.4.1](https://github.com/cheminfo/service-monitor/compare/service-accounts-frontend-v0.4.0...service-accounts-frontend-v0.4.1) (2026-11-03)
 
 
