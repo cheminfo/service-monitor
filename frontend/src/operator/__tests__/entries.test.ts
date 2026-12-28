@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 
 import { expect, test } from 'vitest';
 
+import * as monitor from '../../index.ts';
 import * as operator from '../index.ts';
 import * as operatorPages from '../operatorPages.ts';
 
@@ -57,6 +58,13 @@ test('the entry of the components loads no stylesheet: the System page brings it
   const loaded = loadedBy(join(import.meta.dirname, '..', 'index.ts'));
 
   expect(loaded.stylesheets).toStrictEqual([]);
+});
+
+test('a site with a sign-in of its own draws the System page from the main entry, which needs no accounts', () => {
+  const loaded = loadedBy(join(import.meta.dirname, '..', '..', 'index.ts'));
+
+  expect(Object.keys(monitor)).toContain('OperatorMonitor');
+  expect(loaded.packages).not.toContain('service-accounts-frontend');
 });
 
 test('the entry that Node can load names the pages and their routes', () => {

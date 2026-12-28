@@ -7,6 +7,8 @@ export { ProcessesTable } from './ProcessesTable.tsx';
 export { JobsTable } from './jobs/JobsTable.tsx';
 export type { JobsTableProps } from './jobs/JobsTable.tsx';
 export { RUN_TAGS, scheduleWords, spellInterval } from './jobs/jobWords.ts';
+export { OperatorMonitor } from './operator/OperatorMonitor.tsx';
+export type { OperatorMonitorProps } from './operator/OperatorMonitor.tsx';
 export { ServiceMonitor } from './page/ServiceMonitor.tsx';
 export type { ServiceMonitorProps } from './page/ServiceMonitor.tsx';
 export type { HostReading, HostSection } from './page/hostSections.ts';

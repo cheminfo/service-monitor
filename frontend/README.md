@@ -124,7 +124,8 @@ const api = withBase('/v1/admin');
   the address owns the section: `section` is read from it, a name this page does
   not offer is the overview, and the overview is `null` going back. Without it,
   the tabs keep the section. `className` is the class of the box it sits in, for
-  the layout the site gives its pages.
+  the layout the site gives its pages. A site with no accounts package imports it
+  from `service-monitor-frontend` itself, whose entry loads none.
 - **`<OperatorAccountMenu store href onOpen>`** is the account's menu in the
   bar: System for every account, Accounts for an administrator, then Sign out.
   `href(page)` is the address of a page under the site's mount path, so each entry
