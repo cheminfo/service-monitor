@@ -68,6 +68,54 @@ A site adds tabs and panels of its own:
 - Draw each panel as `<section className="monitor-panel">` with an `<h2>`, to
   look like the shared ones.
 
+## The System and Accounts pages of a site
+
+`service-monitor-frontend/operator` draws the two pages every site's operator
+has, the same way on every site: System and Accounts, behind the sign-in of
+[`service-accounts-frontend`](https://www.npmjs.com/package/service-accounts-frontend)
+(0.4.0 or later, an optional peer that only this entry needs).
+
+```tsx
+import { OperatorPage } from 'service-monitor-frontend/operator';
+
+// `accounts` is createAccountSession(createAccountsClient(api)), or undefined
+// on a site whose server has no operator, which then draws nothing.
+const api = withBase('/v1/admin');
+
+<OperatorPage
+  page="system" // or "accounts": the page the address names
+  store={accounts}
+  api={api} // where the operator's routes are; the monitor's are under /monitor
+  section={systemSection} // the section the address names, the overview when none
+  onSection={setSystemSection} // told the section a tab asks for, `null` for the overview
+/>;
+```
+
+- **`<OperatorPage page store api …>`** is the System or the Accounts page, and
+  downloads the code of the one that is opened. Every other prop is
+  `<OperatorSystemPage>`'s, and reaches it when `page` is `"system"`.
+- **`<OperatorSystemPage store api note? gate? …>`** is the sign-in form until
+  somebody has signed in, then the monitor over `${api}/monitor`, sending the
+  requests with the session's own `fetch`. An account that writes or
+  administers sees the Run now buttons and the controls of the access rules; one
+  that only reads does not. `gate={false}` leaves out the form, for a site that
+  already gates the page. `hostSections`, `sectionPanels`,
+  `renderRequestPicture`, `refreshMs` and the rest of `<ServiceMonitor>`'s props
+  pass through.
+- **`<OperatorAccountsPage store note?>`** is `<AccountsPage>` for the
+  administrators, behind `<SignInGate role="admin">`.
+- **`<OperatorMonitor …>`** is the monitor alone, for a site with a sign-in of
+  its own: all seven sections (`ALL_MONITOR_SECTIONS`) unless `sections` says
+  fewer, and `mayWrite` for the buttons that change something. Given `onSection`,
+  the address owns the section: `section` is read from it, a name this page does
+  not offer is the overview, and the overview is `null` going back. Without it,
+  the tabs keep the section.
+- The sign-in forms say what signing in gives access to (`note`, `accountsNote`) in
+  react-cheminfo's chrome words, in the language of the page; a react-cheminfo that
+  does not have them yet reads the English.
+- The pages are `data-testid="system-page"` and `data-testid="accounts-page"`,
+  which a site's end-to-end tests read.
+
 More in the [repository's README](https://github.com/cheminfo/service-monitor).
 
 ## License

@@ -32,6 +32,20 @@ export const DEFAULT_MONITOR_SECTIONS: readonly MonitorSection[] = [
   'logs',
 ];
 
+/**
+ * Every shared section: what a host offers once it records its requests with
+ * `recordRequests`, guards them with `guardAccess` and runs jobs.
+ */
+export const ALL_MONITOR_SECTIONS: readonly MonitorSection[] = [
+  'overview',
+  'requests',
+  'usage',
+  'access',
+  'jobs',
+  'processes',
+  'logs',
+];
+
 const STATUS_SECTIONS: ReadonlySet<MonitorSection> = new Set([
   'overview',
   'jobs',

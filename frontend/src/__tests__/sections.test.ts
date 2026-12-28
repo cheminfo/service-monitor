@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 
 import {
+  ALL_MONITOR_SECTIONS,
   DEFAULT_MONITOR_SECTIONS,
   MONITOR_SECTIONS,
   isMonitorSection,
@@ -44,4 +45,11 @@ test('only a section the page has is read from an address', () => {
   expect(
     ['logs', 'overview', 'history', '', undefined].map(isMonitorSection),
   ).toStrictEqual([true, true, false, false, false]);
+});
+
+test('a host that records its requests and runs jobs offers all seven, in the order of the tabs', () => {
+  const ids: string[] = [];
+  for (const { id } of MONITOR_SECTIONS) ids.push(id);
+
+  expect(ALL_MONITOR_SECTIONS).toStrictEqual(ids);
 });

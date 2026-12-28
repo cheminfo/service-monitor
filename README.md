@@ -542,6 +542,28 @@ A site adds to the page rather than building its own around these parts:
 `sectionPanels` are panels of its own in the shared sections. See the
 [package's README](./frontend/README.md).
 
+A site with an operator does not wire either of its pages by hand: the System
+page and the Accounts page, behind the sign-in, are one component of
+`service-monitor-frontend/operator`.
+
+```tsx
+import { OperatorPage } from 'service-monitor-frontend/operator';
+
+<OperatorPage
+  page="system" // or "accounts", from the address
+  store={accounts} // undefined where the server has no operator: nothing is drawn
+  api={withBase('/v1/admin')}
+  section={systemSection}
+  onSection={setSystemSection}
+/>;
+```
+
+It loads its code when a page is opened, shows all seven sections, gives the
+buttons that change something to the accounts that write, and reads what each
+form says in react-cheminfo's chrome words. `<AccountMenu>` and
+`useAccountSession` of `service-accounts-frontend` take an undefined `store` on
+such a site, so its bar and its About need no condition of their own.
+
 ```tsx
 import { AccessStatus } from 'service-monitor-frontend';
 

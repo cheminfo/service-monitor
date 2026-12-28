@@ -63,6 +63,13 @@ same way.
 - **Never a synchronous wait longer than a few seconds in the sink.** A logger
   waits with it: `busy_timeout` is 5 s, and a failed flush keeps the lines for
   the next tick rather than throwing into pino.
+- **`frontend` reads `service-accounts-frontend` from npm, never from this
+  workspace.** The workspace's `exports` point at `lib/`, which CI never
+  builds, so `frontend/src/operator` could not import it. Its devDependency is
+  an exact version older than `accounts-frontend/package.json`'s: npm cannot
+  link a version the workspace does not satisfy, and installs the published
+  copy. Keep it older than the workspace, and move it only to a published
+  release that still is.
 
 ## Consumers
 

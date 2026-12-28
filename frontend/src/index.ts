@@ -11,6 +11,7 @@ export { ServiceMonitor } from './page/ServiceMonitor.tsx';
 export type { ServiceMonitorProps } from './page/ServiceMonitor.tsx';
 export type { HostReading, HostSection } from './page/hostSections.ts';
 export {
+  ALL_MONITOR_SECTIONS,
   DEFAULT_MONITOR_SECTIONS,
   MONITOR_SECTIONS,
   isMonitorSection,
