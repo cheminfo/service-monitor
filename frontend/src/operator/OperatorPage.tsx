@@ -31,7 +31,10 @@ export interface OperatorPageProps extends Omit<
 }
 
 const SystemPage = lazy(async () => {
-  const { OperatorSystemPage } = await import('./OperatorSystemPage.tsx');
+  const [{ OperatorSystemPage }] = await Promise.all([
+    import('./OperatorSystemPage.tsx'),
+    import('../../styles/monitor.css'),
+  ]);
   return { default: OperatorSystemPage<string> };
 });
 
@@ -42,8 +45,8 @@ const AccountsPage = lazy(async () => {
 
 /**
  * The System or the Accounts page of a site, which only its server has: the
- * code of both is downloaded when the page is opened, and a site without an
- * operator draws nothing.
+ * code of the one that opens is downloaded when it does, with the monitor's
+ * styles for the System page, and a site without an operator draws nothing.
  * @param props - See {@link OperatorPageProps}.
  * @returns The page, a spinner while it arrives, or nothing.
  */

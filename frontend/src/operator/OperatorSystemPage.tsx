@@ -7,8 +7,6 @@ import {
   useAccountSession,
 } from 'service-accounts-frontend';
 
-import '../../styles/monitor.css';
-
 import type { OperatorMonitorProps } from './OperatorMonitor.tsx';
 import { OperatorMonitor } from './OperatorMonitor.tsx';
 import { OPERATOR_WORDS } from './words.ts';
@@ -48,7 +46,8 @@ export interface OperatorSystemPageProps<
  * The System page of a site behind its sign-in: the form until the account is
  * signed in, then the monitor over the operator's `/monitor` routes. An account
  * that writes sees the buttons that change something; one that only reads does
- * not.
+ * not. The monitor's styles are the site's to import, from
+ * `service-monitor-frontend/styles.css`; `OperatorPage` brings them itself.
  * @param props - See {@link OperatorSystemPageProps}.
  * @returns The page.
  */

@@ -8,7 +8,9 @@ export { OperatorPage } from './OperatorPage.tsx';
 export type { OperatorPageProps } from './OperatorPage.tsx';
 export { OperatorSystemPage } from './OperatorSystemPage.tsx';
 export type { OperatorSystemPageProps } from './OperatorSystemPage.tsx';
-export { OPERATOR_PAGE_IDS, isOperatorPage } from './pages.ts';
-export type { OperatorPageId } from './pages.ts';
-export { operatorRoutes } from './operatorRoutes.ts';
-export type { WordReader } from './words.ts';
+export {
+  OPERATOR_PAGE_IDS,
+  isOperatorPage,
+  operatorRoutes,
+} from './operatorPages.ts';
+export type { OperatorPageId, WordReader } from './operatorPages.ts';

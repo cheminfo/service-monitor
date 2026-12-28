@@ -134,10 +134,19 @@ const api = withBase('/v1/admin');
   needs an account.
 - **`operatorRoutes(t?)`** is the two entries of the site's route table: titled
   in the tab, never indexed, `/system` answering every section below it. `t` is
-  `useChromeT()`; left out, English.
+  `useChromeT()` in a component, or `catalogTranslate(CHROME_CATALOG, language)`
+  from `react-cheminfo/core` where there is none; left out, English.
 - **`OPERATOR_PAGE_IDS`**, **`isOperatorPage(name)`** and the type
   **`OperatorPageId`** name the two pages (`system`, `accounts`) in a router or a
   tab list.
+- **`service-monitor-frontend/operator-pages`** holds `operatorRoutes`,
+  `OPERATOR_PAGE_IDS`, `isOperatorPage` and `OperatorPageId` alone, with no
+  React, no Blueprint and no stylesheet behind them. A route table that a Vite
+  config, a prerender or a unit test imports takes them from there: the
+  components' entry loads React, Blueprint and the monitor.
+- **The monitor's styles** come with `<OperatorPage>`, when the System page
+  opens. A site that draws `<OperatorSystemPage>` or `<OperatorMonitor>` itself
+  imports `service-monitor-frontend/styles.css` in the module it loads late.
 - The words (`System`, and what each sign-in form says signing in gives access
   to) are react-cheminfo's chrome, in the language of the page; a react-cheminfo
   that does not have them yet reads the English. `note` and `accountsNote` replace

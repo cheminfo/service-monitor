@@ -624,7 +624,9 @@ It loads its code when a page is opened, shows all seven sections, gives the
 buttons that change something to the accounts that write, and reads what each
 form says in react-cheminfo's chrome words. `<OperatorAccountMenu>` is the
 account's menu with the two pages, and `operatorRoutes()` their entries of the
-route table. `<AccountMenu>` and `useAccountSession` of
+route table, which a Vite config or a test imports from
+`service-monitor-frontend/operator-pages`, with no React behind it.
+`<AccountMenu>` and `useAccountSession` of
 `service-accounts-frontend` take an undefined `store` on such a site, so its bar
 and its About need no condition of their own.
 

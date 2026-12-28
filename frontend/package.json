@@ -14,6 +14,7 @@
   "exports": {
     ".": "./lib/index.js",
     "./operator": "./lib/operator/index.js",
+    "./operator-pages": "./lib/operator/operatorPages.js",
     "./styles.css": "./styles/monitor.css"
   },
   "files": [

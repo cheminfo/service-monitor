@@ -7,7 +7,13 @@ import { mount } from './dom.ts';
 import { lastDrawn } from './drawn.ts';
 import { API, fakeAccounts } from './fakeAccounts.ts';
 
+const stylesheet = vi.hoisted(() => ({ loads: 0 }));
+
 vi.mock('../../page/ServiceMonitor.tsx', () => import('./monitorStub.tsx'));
+vi.mock('../../../styles/monitor.css', () => {
+  stylesheet.loads += 1;
+  return {};
+});
 
 test('a site whose server has no operator draws nothing, whatever page the address names', async () => {
   const { store } = fakeAccounts('admin');
@@ -25,6 +31,18 @@ test('a site whose server has no operator draws nothing, whatever page the addre
   expect(without.innerHTML).toBe('');
   expect(noRoutes.innerHTML).toBe('');
   expect(noSession.innerHTML).toBe('');
+  expect(stylesheet.loads).toBe(0);
+});
+
+test('the monitor’s styles come in with the System page, and the Accounts page does not ask for them', async () => {
+  const { store } = fakeAccounts('admin');
+
+  await mount(<OperatorPage page="accounts" store={store} api={API} />);
+  const loadedByAccounts = stylesheet.loads;
+  await mount(<OperatorPage page="system" store={store} api={API} />);
+
+  expect(loadedByAccounts).toBe(0);
+  expect(stylesheet.loads).toBe(1);
 });
 
 test('the System page opens with its monitor, once its code has come in', async () => {
