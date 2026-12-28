@@ -14,7 +14,8 @@
   "type": "module",
   "exports": {
     ".": "./lib/index.js",
-    "./logging": "./lib/logging.js"
+    "./logging": "./lib/logging.js",
+    "./schema": "./lib/schema.js"
   },
   "files": [
     "lib",

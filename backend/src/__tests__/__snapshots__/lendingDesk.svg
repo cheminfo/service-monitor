@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1121" viewBox="0 0 1600 1121">
+<rect width="1600" height="1121" fill="#f5f7fa"/>
+<text x="40" y="44" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="22" font-weight="700"><tspan fill="#be185d">lend</tspan><tspan fill="#8a96a3">.</tspan><tspan fill="#0f766e">desk</tspan><tspan fill="#16202c"> — database schema</tspan></text>
+<text x="40" y="68" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#5b6875">Drawn by npm run schema. PK primary key · FK foreign key · UQ unique · NN not null.</text>
+<rect x="20" y="92" width="1560" height="442" rx="16" fill="none" stroke="#8a96a3" stroke-width="2" stroke-dasharray="0.1 6" stroke-linecap="round"/>
+<text x="40" y="122" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#16202c">db.sqlite — catalog 2.0</text>
+<text x="40" y="146" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#5b6875">Created and migrated by the catalog library.</text>
+<text x="40" y="166" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#5b6875">The desk never writes them.</text>
+<rect x="20" y="570" width="1560" height="527" rx="16" fill="none" stroke="#c3cad3"/>
+<text x="40" y="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#16202c">db.sqlite — lending desk</text>
+<text x="40" y="624" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#5b6875">Written by the migrations of the desk.</text>
+<path d="M40 387.5C-20 387.5 -20 239.5 40 239.5" fill="none" stroke="#be185d" stroke-width="1.6"/>
+<circle cx="40" cy="387.5" r="3.5" fill="#be185d"/>
+<path d="M40 239.5l-9 -5v10Z" fill="#be185d"/>
+<path d="M400 697.5C360 697.5 368 368.5 328 368.5" fill="none" stroke="#be185d" stroke-width="1.6"/>
+<circle cx="400" cy="697.5" r="3.5" fill="#be185d"/>
+<path d="M328 368.5l9 -5v10Z" fill="#be185d"/>
+<path d="M400 716.5C360 716.5 217 697.5 177 697.5" fill="none" stroke="#be185d" stroke-width="1.6"/>
+<circle cx="400" cy="716.5" r="3.5" fill="#be185d"/>
+<path d="M177 697.5l9 -5v10Z" fill="#be185d"/>
+<path d="M440 816V846" stroke="#8a96a3" stroke-width="1.6" stroke-dasharray="5 4"/>
+<path d="M40 1018.5C-20 1018.5 -20 697.5 40 697.5" fill="none" stroke="#be185d" stroke-width="1.6"/>
+<circle cx="40" cy="1018.5" r="3.5" fill="#be185d"/>
+<path d="M40 697.5l-9 -5v10Z" fill="#be185d"/>
+<g>
+<rect x="40" y="196" width="151" height="99" rx="10" fill="#ffffff" stroke="#c3cad3"/>
+<path d="M40 226V206a10 10 0 0 1 10 -10H181a10 10 0 0 1 10 10V226Z" fill="#0f766e"/>
+<text x="52" y="216" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#ffffff">authors<tspan font-weight="400" fill-opacity="0.85">  </tspan></text>
+<text x="52" y="245" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#16202c">id<tspan fill="#8a96a3">  INTEGER</tspan><tspan fill="#5b6875">  PK</tspan></text>
+<text x="52" y="264" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#16202c">name<tspan fill="#8a96a3">  TEXT</tspan><tspan fill="#5b6875">  UQ NN</tspan></text>
+<text x="52" y="283" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#16202c">born<tspan fill="#8a96a3">  INTEGER</tspan><tspan fill="#5b6875">  </tspan></text>
+</g>
+<g>
+<rect x="40" y="325" width="288" height="181" rx="10" fill="#ffffff" stroke="#c3cad3"/>
+<path d="M40 355V335a10 10 0 0 1 10 -10H318a10 10 0 0 1 10 10V355Z" fill="#0f766e"/>
+<text x="52" y="345" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#ffffff">books<tspan font-weight="400" fill-opacity="0.85">  </tspan></text>
+<text x="52" y="374" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#16202c">id<tspan fill="#8a96a3">  INTEGER</tspan><tspan fill="#5b6875">  PK</tspan></text>
+<text x="52" y="393" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#16202c">author_id<tspan fill="#8a96a3">  INTEGER</tspan><tspan fill="#be185d">  FK→authors NN</tspan></text>
+<text x="52" y="412" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#16202c">title<tspan fill="#8a96a3">  TEXT</tspan><tspan fill="#5b6875">  NN</tspan></text>
+<text x="52" y="431" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#16202c">isbn<tspan fill="#8a96a3">  TEXT</tspan><tspan fill="#5b6875">  </tspan></text>
+<text x="52" y="450" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#16202c">listed<tspan fill="#8a96a3">  INTEGER</tspan><tspan fill="#5b6875">  NN</tspan></text>
+<line x1="40" x2="328" y1="460" y2="460" stroke="#dfe3e8"/>
+<text x="52" y="474" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#5b6875" xml:space="preserve">idx books_author (author_id)</text>
+<text x="52" y="493" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#5b6875" xml:space="preserve">idx unique books_isbn (isbn) partial</text>
+</g>
+<g>
+<rect x="400" y="196" width="195" height="61" rx="10" fill="#ffffff" stroke="#c3cad3"/>
+<path d="M400 226V206a10 10 0 0 1 10 -10H585a10 10 0 0 1 10 10V226Z" fill="#5b6875"/>
+<text x="412" y="216" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#ffffff">book_titles<tspan font-weight="400" fill-opacity="0.85">  USING fts5</tspan></text>
+<text x="412" y="245" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#16202c">title<tspan fill="#8a96a3">  </tspan><tspan fill="#5b6875">  </tspan></text>
+</g>
+<g>
+<rect x="40" y="654" width="137" height="99" rx="10" fill="#ffffff" stroke="#c3cad3"/>
+<path d="M40 684V664a10 10 0 0 1 10 -10H167a10 10 0 0 1 10 10V684Z" fill="#be185d"/>
+<text x="52" y="674" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#ffffff">readers<tspan font-weight="400" fill-opacity="0.85">  </tspan></text>
+<text x="52" y="703" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#16202c">id<tspan fill="#8a96a3">  INTEGER</tspan><tspan fill="#5b6875">  PK</tspan></text>
+<text x="52" y="722" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#16202c">name<tspan fill="#8a96a3">  TEXT</tspan><tspan fill="#5b6875">  NN</tspan></text>
+<text x="52" y="741" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#16202c">email<tspan fill="#8a96a3">  TEXT</tspan><tspan fill="#5b6875">  UQ</tspan></text>
+</g>
+<g>
+<rect x="400" y="654" width="288" height="162" rx="10" fill="#ffffff" stroke="#c3cad3"/>
+<path d="M400 684V664a10 10 0 0 1 10 -10H678a10 10 0 0 1 10 10V684Z" fill="#be185d"/>
+<text x="412" y="674" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#ffffff">loans<tspan font-weight="400" fill-opacity="0.85">  WITHOUT ROWID</tspan></text>
+<text x="412" y="703" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#16202c">book_id<tspan fill="#8a96a3">  INTEGER</tspan><tspan fill="#be185d">  PK FK→books</tspan></text>
+<text x="412" y="722" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#16202c">reader_id<tspan fill="#8a96a3">  INTEGER</tspan><tspan fill="#be185d">  PK FK→readers</tspan></text>
+<text x="412" y="741" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#16202c">since<tspan fill="#8a96a3">  INTEGER</tspan><tspan fill="#5b6875">  PK</tspan></text>
+<text x="412" y="760" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#16202c">due<tspan fill="#8a96a3">  INTEGER</tspan><tspan fill="#5b6875">  NN</tspan></text>
+<line x1="400" x2="688" y1="770" y2="770" stroke="#dfe3e8"/>
+<text x="412" y="784" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#5b6875" xml:space="preserve">idx loans_by_reader_and_due_date</text>
+<text x="412" y="803" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#5b6875" xml:space="preserve">    (reader_id, due, since, book_id)</text>
+</g>
+<g>
+<rect x="400" y="846" width="137" height="99" rx="10" fill="#ffffff" stroke="#c3cad3" stroke-dasharray="5 4"/>
+<path d="M400 876V856a10 10 0 0 1 10 -10H527a10 10 0 0 1 10 10V876Z" fill="#be185d"/>
+<text x="412" y="866" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#ffffff">overdue  (view)<tspan font-weight="400" fill-opacity="0.85">  </tspan></text>
+<text x="412" y="895" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#16202c">book_id<tspan fill="#8a96a3">  </tspan><tspan fill="#5b6875">  </tspan></text>
+<text x="412" y="914" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#16202c">reader_id<tspan fill="#8a96a3">  </tspan><tspan fill="#5b6875">  </tspan></text>
+<text x="412" y="933" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#16202c">due<tspan fill="#8a96a3">  </tspan><tspan fill="#5b6875">  </tspan></text>
+</g>
+<g>
+<rect x="40" y="975" width="267" height="80" rx="10" fill="#ffffff" stroke="#c3cad3"/>
+<path d="M40 1005V985a10 10 0 0 1 10 -10H297a10 10 0 0 1 10 10V1005Z" fill="#5b6875"/>
+<text x="52" y="995" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#ffffff">fines<tspan font-weight="400" fill-opacity="0.85">  STRICT</tspan></text>
+<text x="52" y="1024" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#16202c">reader_id<tspan fill="#8a96a3">  INTEGER</tspan><tspan fill="#be185d">  FK→readers NN</tspan></text>
+<text x="52" y="1043" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#16202c">amount<tspan fill="#8a96a3">  REAL</tspan><tspan fill="#5b6875">  NN</tspan></text>
+</g>
+<text x="400" y="122" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#16202c">Triggers</text>
+<text x="400" y="146" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#5b6875">books_titles_insert: books</text>
+<text x="400" y="997" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#16202c">Triggers — what a loan changes</text>
+<text x="400" y="1021" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#5b6875">loans_insert: loans</text>
+<text x="400" y="1041" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#5b6875">loans_update: loans</text>
+<text x="400" y="1061" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" fill="#5b6875">loans_delete: loans</text>
+</svg>

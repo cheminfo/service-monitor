@@ -481,6 +481,68 @@ await fastify.register(
 | `GET /statistics`        | the visits, visitors and requests of every month, the refused ones left out   |
 | `GET /statistics/:month` | a month, `2026-12`, by day, by hour and by route; 404 when no request came in |
 
+### The drawing of a database schema
+
+`service-monitor-backend/schema` reads what the migrations of a SQLite database
+created and draws it as one standalone SVG, kept in the repository as
+`docs/schema.svg`: a box per table and view, a line from every foreign key to
+the key it points at, and the list of triggers. It has no dependency. A test
+that compares the kept drawing with the one drawn today fails while a migration
+has not been drawn.
+
+```ts
+import { writeFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import {
+  FLAGS_LEGEND,
+  drawSchema,
+  drawingProblems,
+  layOutDrawing,
+  parseSchema,
+  readSchemaSql,
+  siteTitle,
+} from 'service-monitor-backend/schema';
+
+const database = new DatabaseSync(':memory:'); // a scratch database
+await migrate(database); // the host's own migrations
+const options = {
+  title: siteTitle(SITE.name, { lead: SITE.brand, alt: SITE.brandAlt }),
+  legend: `Drawn by npm run schema-svg. ${FLAGS_LEGEND}.`,
+  linkColor: SITE.brand,
+  groups: [
+    {
+      heading: 'db.sqlite — my site',
+      notes: ['Written by the migrations in backend/src/db/migrations.'],
+      schema: parseSchema(readSchemaSql(database)),
+      places: PLACES, // Map<table, { x, y, tint }>
+      triggersHeading: 'Triggers',
+    },
+  ],
+};
+
+writeFileSync('docs/schema.svg', drawSchema(options));
+// In a test: nothing runs into anything.
+expect(drawingProblems(layOutDrawing(options))).toStrictEqual([]);
+```
+
+- `readSchemaSql` returns the statements SQLite keeps in `sqlite_schema`, leaving
+  out its own tables (`sqlite_sequence`), the tables behind a virtual table and
+  the migrations tool's `schemaversion`; `ignoredTables` names others.
+  `readSchemaStatements` keeps each statement with its table, to sort the tables
+  of several owners into groups.
+- `places` says where each table goes. The boxes of a column share its `x` and
+  stack in the order of the map; a table without a place is drawn in rows under
+  the others, so a new table is shown rather than lost.
+- Each entry of `groups` is a frame. `external: true` dots it, for the tables a
+  library creates; a foreign key is drawn across the frames too. The list of
+  triggers stands beside the notes when it is no longer than they are, else
+  under the last column.
+- `minWidth` (1600) is the narrowest the drawing is, and where a table without
+  a place wraps to the next row.
+- `drawingProblems` finds boxes closer than 20px, a box out of its frame, a
+  line through a box and text over a box or a line. It checks geometry only:
+  look at the drawing too.
+
 ## Frontend
 
 ```tsx

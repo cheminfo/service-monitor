@@ -55,6 +55,10 @@ makes its loggers with `createServiceLogging` from
 `service-monitor-backend/logging` instead of wiring the streams itself; `pino`
 and `fastify-apache-logs` are its optional peers.
 
+A host that documents its database draws it with `drawSchema` from
+`service-monitor-backend/schema`: the tables, views, foreign keys and triggers
+its migrations create, as one SVG, with the geometry check a test runs on it.
+
 | Route              | Answers                                                                                                         |
 | ------------------ | --------------------------------------------------------------------------------------------------------------- |
 | `GET /logs`        | a page of lines, the newest first; `minLevel`, `topic` and `role` (repeatable), `q`, `before`, `after`, `limit` |
