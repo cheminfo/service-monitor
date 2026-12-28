@@ -47,6 +47,12 @@ export interface OperatorMonitorProps<
    * @default ALL_MONITOR_SECTIONS — the seven shared sections
    */
   sections?: readonly MonitorSection[];
+  /**
+   * The class of the box the page sits in, for the layout the site gives its
+   * own pages.
+   * @default undefined — no class
+   */
+  className?: string;
 }
 
 /**
@@ -68,11 +74,12 @@ export function OperatorMonitor<HostId extends string = never>(
     canManageAccess = mayWrite,
     sections = ALL_MONITOR_SECTIONS,
     hostSections,
+    className,
     ...monitor
   } = props;
 
   return (
-    <div data-testid="system-page">
+    <div className={className} data-testid="system-page">
       <ServiceMonitor
         {...monitor}
         sections={sections}

@@ -32,6 +32,16 @@ test('the page offers the seven sections, in a tag the end-to-end tests find it 
   ]);
 });
 
+test('the site gives the box the page sits in the class of its own layout', () => {
+  const html = renderToStaticMarkup(
+    <OperatorMonitor apiBasePath={BASE} className="admin-page" />,
+  );
+
+  expect(html).toBe(
+    '<div class="admin-page" data-testid="system-page"><p data-testid="service-monitor">own</p></div>',
+  );
+});
+
 test('an account that may not write is shown no button that changes something', () => {
   renderToStaticMarkup(<OperatorMonitor apiBasePath={BASE} />);
 

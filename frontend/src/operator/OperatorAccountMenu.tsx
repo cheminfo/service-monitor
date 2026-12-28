@@ -4,6 +4,7 @@ import type { AccountSessionStore } from 'service-accounts-frontend';
 import { AccountMenu } from 'service-accounts-frontend';
 
 import type { OperatorPageId } from './pages.ts';
+import { OPERATOR_PAGE_IDS } from './pages.ts';
 import { OPERATOR_WORDS } from './words.ts';
 
 /** What the account menu of a site with an operator needs. */
@@ -21,6 +22,17 @@ export interface OperatorAccountMenuProps {
   href: (page: OperatorPageId) => string;
   /** Opens a page in the app, when the plain click is taken over. */
   onOpen: (page: OperatorPageId) => void;
+  /**
+   * The pages the menu lists. A site that already has System among the pages of
+   * its bar names only `accounts`.
+   * @default OPERATOR_PAGE_IDS — System, then Accounts
+   */
+  pages?: readonly OperatorPageId[];
+  /**
+   * Called once signed out, to leave a page that needs an account.
+   * @default undefined
+   */
+  onSignedOut?: () => void;
 }
 
 /**
@@ -31,7 +43,7 @@ export interface OperatorAccountMenuProps {
  * @returns The menu.
  */
 export function OperatorAccountMenu(props: OperatorAccountMenuProps) {
-  const { store, href, onOpen } = props;
+  const { store, href, onOpen, pages = OPERATOR_PAGE_IDS, onSignedOut } = props;
   const t = useChromeT();
   if (store === undefined) return null;
 
@@ -51,17 +63,23 @@ export function OperatorAccountMenu(props: OperatorAccountMenuProps) {
     };
   }
 
+  const items: NavItem[] = [];
+  if (pages.includes('system')) {
+    items.push(
+      entry('system', 'pulse', t.or('operator.system', OPERATOR_WORDS.system)),
+    );
+  }
+  const adminItems: NavItem[] = [];
+  if (pages.includes('accounts')) {
+    adminItems.push(entry('accounts', 'people', t('account.accounts')));
+  }
+
   return (
     <AccountMenu
       store={store}
-      items={[
-        entry(
-          'system',
-          'pulse',
-          t.or('operator.system', OPERATOR_WORDS.system),
-        ),
-      ]}
-      adminItems={[entry('accounts', 'people', t('account.accounts'))]}
+      items={items}
+      adminItems={adminItems}
+      onSignedOut={onSignedOut}
     />
   );
 }

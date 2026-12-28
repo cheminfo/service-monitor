@@ -123,12 +123,15 @@ const api = withBase('/v1/admin');
   fewer, and `mayWrite` for the buttons that change something. Given `onSection`,
   the address owns the section: `section` is read from it, a name this page does
   not offer is the overview, and the overview is `null` going back. Without it,
-  the tabs keep the section.
+  the tabs keep the section. `className` is the class of the box it sits in, for
+  the layout the site gives its pages.
 - **`<OperatorAccountMenu store href onOpen>`** is the account's menu in the
   bar: System for every account, Accounts for an administrator, then Sign out.
   `href(page)` is the address of a page under the site's mount path, so each entry
   stays a link; `onOpen(page)` opens it in the app. Where `store` is undefined, or
-  nobody is signed in, it draws nothing.
+  nobody is signed in, it draws nothing. A site that has System among the pages
+  of its bar passes `pages={['accounts']}`, and `onSignedOut` leaves a page that
+  needs an account.
 - **`operatorRoutes(t?)`** is the two entries of the site's route table: titled
   in the tab, never indexed, `/system` answering every section below it. `t` is
   `useChromeT()`; left out, English.
