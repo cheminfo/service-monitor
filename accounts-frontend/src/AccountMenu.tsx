@@ -7,8 +7,11 @@ import { useAccountSession } from './useAccountSession.ts';
 
 /** What the account menu needs. */
 export interface AccountMenuProps {
-  /** The site's session. */
-  store: AccountSessionStore;
+  /**
+   * The site's session; undefined on a site whose server has no operator,
+   * where the menu draws nothing.
+   */
+  store: AccountSessionStore | undefined;
   /**
    * The account's own pages, listed above Sign out for every account.
    * @default undefined
@@ -39,7 +42,7 @@ export function AccountMenu(props: AccountMenuProps) {
   const { store, items = [], adminItems = [], onSignedOut } = props;
   const t = useChromeT();
   const { session } = useAccountSession(store);
-  if (!session?.signedIn) return null;
+  if (store === undefined || !session?.signedIn) return null;
   const { role, username } = session;
 
   return (

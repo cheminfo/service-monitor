@@ -79,7 +79,8 @@ const [signingIn, setSigningIn] = useState(false);
 - **`<SignInForm store title? note? onSignedIn?>`** is the form the gate draws.
 - **`<AccountMenu store items? adminItems? onSignedOut?>`** is nothing until
   somebody is signed in, then react-cheminfo's `AccountButton`: `items` for
-  every account, `adminItems` after them for an administrator.
+  every account, `adminItems` after them for an administrator. A site whose
+  server has no operator passes `store={undefined}`, and nothing is drawn.
 - **`<AccountsPage store>`** lists the accounts with their role, a select to
   change it, Set password and Remove; adds an account with its role; and
   changes your own password. Your own row, and the one the server's `.env`
@@ -87,6 +88,10 @@ const [signingIn, setSigningIn] = useState(false);
 - **`<ChangePasswordForm store onChanged?>`** and
   **`<AddAccountForm store onChanged?>`** are its two forms, for a page of the
   host's own.
+
+`useAccountSession(undefined)` is a site that has no accounts: nobody is known,
+so `aboutSignIn` invites nobody to sign in. A site whose server has an operator
+only on some deployments writes `useAccountSession(accounts)` with no condition.
 
 The session is a cookie no script can read: nothing is kept in the browser.
 A request any page sends that the server refuses with 401 signs the whole site
