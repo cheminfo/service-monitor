@@ -3,8 +3,7 @@ import { useChromeT } from 'react-cheminfo/ui';
 import type { AccountSessionStore } from 'service-accounts-frontend';
 import { AccountsPage, SignInGate } from 'service-accounts-frontend';
 
-/** What signing in gives access to, until the chrome's catalogs say it. */
-const ACCOUNTS_NOTE = 'The accounts that sign in here.';
+import { OPERATOR_WORDS } from './words.ts';
 
 /** What the Accounts page of a site needs. */
 export interface OperatorAccountsPageProps {
@@ -31,7 +30,7 @@ export function OperatorAccountsPage(props: OperatorAccountsPageProps) {
     <SignInGate
       store={store}
       role="admin"
-      note={note ?? t.or('operator.accountsNote', ACCOUNTS_NOTE)}
+      note={note ?? t.or('operator.accountsNote', OPERATOR_WORDS.accountsNote)}
     >
       <AccountsPage store={store} />
     </SignInGate>

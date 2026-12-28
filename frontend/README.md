@@ -76,7 +76,10 @@ has, the same way on every site: System and Accounts, behind the sign-in of
 (0.4.0 or later, an optional peer that only this entry needs).
 
 ```tsx
-import { OperatorPage } from 'service-monitor-frontend/operator';
+import {
+  OperatorAccountMenu,
+  OperatorPage,
+} from 'service-monitor-frontend/operator';
 
 // `accounts` is createAccountSession(createAccountsClient(api)), or undefined
 // on a site whose server has no operator, which then draws nothing.
@@ -88,6 +91,17 @@ const api = withBase('/v1/admin');
   api={api} // where the operator's routes are; the monitor's are under /monitor
   section={systemSection} // the section the address names, the overview when none
   onSection={setSystemSection} // told the section a tab asks for, `null` for the overview
+/>;
+
+// The account's menu in the bar, with both pages.
+<SiteHeader
+  account={
+    <OperatorAccountMenu
+      store={accounts}
+      href={(page) => withBase(`/${page}`)}
+      onOpen={setActiveTab}
+    />
+  }
 />;
 ```
 
@@ -110,9 +124,21 @@ const api = withBase('/v1/admin');
   the address owns the section: `section` is read from it, a name this page does
   not offer is the overview, and the overview is `null` going back. Without it,
   the tabs keep the section.
-- The sign-in forms say what signing in gives access to (`note`, `accountsNote`) in
-  react-cheminfo's chrome words, in the language of the page; a react-cheminfo that
-  does not have them yet reads the English.
+- **`<OperatorAccountMenu store href onOpen>`** is the account's menu in the
+  bar: System for every account, Accounts for an administrator, then Sign out.
+  `href(page)` is the address of a page under the site's mount path, so each entry
+  stays a link; `onOpen(page)` opens it in the app. Where `store` is undefined, or
+  nobody is signed in, it draws nothing.
+- **`operatorRoutes(t?)`** is the two entries of the site's route table: titled
+  in the tab, never indexed, `/system` answering every section below it. `t` is
+  `useChromeT()`; left out, English.
+- **`OPERATOR_PAGE_IDS`**, **`isOperatorPage(name)`** and the type
+  **`OperatorPageId`** name the two pages (`system`, `accounts`) in a router or a
+  tab list.
+- The words (`System`, and what each sign-in form says signing in gives access
+  to) are react-cheminfo's chrome, in the language of the page; a react-cheminfo
+  that does not have them yet reads the English. `note` and `accountsNote` replace
+  them.
 - The pages are `data-testid="system-page"` and `data-testid="accounts-page"`,
   which a site's end-to-end tests read.
 

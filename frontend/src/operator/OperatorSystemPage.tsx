@@ -11,10 +11,7 @@ import '../../styles/monitor.css';
 
 import type { OperatorMonitorProps } from './OperatorMonitor.tsx';
 import { OperatorMonitor } from './OperatorMonitor.tsx';
-
-/** What signing in gives access to, until the chrome's catalogs say it. */
-const SYSTEM_NOTE =
-  'The health of the server, its logs, its requests and who may send them.';
+import { OPERATOR_WORDS } from './words.ts';
 
 /**
  * What the System page of a site needs: the monitor's own props, the site's
@@ -66,7 +63,7 @@ export function OperatorSystemPage<HostId extends string = never>(
   return (
     <SignInGate
       store={store}
-      note={note ?? t.or('operator.systemNote', SYSTEM_NOTE)}
+      note={note ?? t.or('operator.systemNote', OPERATOR_WORDS.systemNote)}
     >
       {page}
     </SignInGate>

@@ -4,9 +4,7 @@ import { Suspense, lazy } from 'react';
 import type { AccountSessionStore } from 'service-accounts-frontend';
 
 import type { OperatorSystemPageProps } from './OperatorSystemPage.tsx';
-
-/** The pages of a site's operator. */
-export type OperatorPageId = 'system' | 'accounts';
+import type { OperatorPageId } from './pages.ts';
 
 /** What the operator's page of a site needs. */
 export interface OperatorPageProps extends Omit<

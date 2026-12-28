@@ -560,9 +560,11 @@ import { OperatorPage } from 'service-monitor-frontend/operator';
 
 It loads its code when a page is opened, shows all seven sections, gives the
 buttons that change something to the accounts that write, and reads what each
-form says in react-cheminfo's chrome words. `<AccountMenu>` and
-`useAccountSession` of `service-accounts-frontend` take an undefined `store` on
-such a site, so its bar and its About need no condition of their own.
+form says in react-cheminfo's chrome words. `<OperatorAccountMenu>` is the
+account's menu with the two pages, and `operatorRoutes()` their entries of the
+route table. `<AccountMenu>` and `useAccountSession` of
+`service-accounts-frontend` take an undefined `store` on such a site, so its bar
+and its About need no condition of their own.
 
 ```tsx
 import { AccessStatus } from 'service-monitor-frontend';
