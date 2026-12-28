@@ -15,6 +15,7 @@ export { SCHEMA_TABLE } from './store/migrate.ts';
 export { deferredWrite } from './store/deferredWrite.ts';
 export { monitorStorePath } from './store/monitorStorePath.ts';
 export { monitorStoreOpener } from './store/monitorStoreOpener.ts';
+export { setAsideMonitorStore } from './store/setAsideMonitorStore.ts';
 export { LogSink } from './logs/LogSink.ts';
 export type { LogSinkOptions, ProcessIdentity } from './logs/LogSink.ts';
 export { parseLogLine } from './logs/parseLogLine.ts';

@@ -165,6 +165,11 @@ each SQLite database with its write-ahead log, and each folder of its
 `logs` with the first day and the last write. It is measured behind the
 readings, at most once a minute, and less often when it takes long.
 
+A store made before 0.8 is refused at open. `setAsideMonitorStore(file)`
+renames it, with its `-wal` and `-shm`, to `monitor-before-0.8.sqlite` first, so
+the next open makes a new one. Several processes may call it at once, and it
+answers whether this call renamed the file.
+
 ### The loggers of a process
 
 `service-monitor-backend/logging` makes the sink, the loggers and the files of

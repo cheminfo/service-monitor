@@ -22,7 +22,7 @@ export const SCHEMA_TABLE = 'service_monitor_schema';
  * The table the store recorded its migrations in before they were merged into
  * one. A file that holds it is refused: its tables are made again.
  */
-const EARLIER_SCHEMA_TABLE = 'service_monitor_version';
+export const EARLIER_SCHEMA_TABLE = 'service_monitor_version';
 
 /**
  * How long a migration waits for another connection's write to end.
