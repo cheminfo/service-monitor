@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-backend-v0.13.0...service-monitor-backend-v0.14.0) (2027-01-01)
+
+
+### Features
+
+* sort, search, page and export the address tables ([04f47e3](https://github.com/cheminfo/service-monitor/commit/04f47e3958c98bee14c51f885b3228e8c26735e5))
+
 ## [0.13.0](https://github.com/cheminfo/service-monitor/compare/service-monitor-backend-v0.12.0...service-monitor-backend-v0.13.0) (2026-12-28)
 
 
