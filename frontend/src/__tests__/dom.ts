@@ -123,7 +123,8 @@ export function pick(select: HTMLSelectElement | null, value: string): void {
 export function textsOf(root: ParentNode, selector: string): string[] {
   const texts: string[] = [];
   for (const element of root.querySelectorAll(selector)) {
-    texts.push(element.textContent);
+    // A unit keeps to its figure by a no-break space.
+    texts.push(element.textContent.replaceAll('\u00A0', ' '));
   }
   return texts;
 }

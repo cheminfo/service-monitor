@@ -218,9 +218,11 @@ test('a reader who may not change the rules sees them without the controls', asy
 
   expect(textsOf(host, '[data-testid="monitor-rule"]')).toHaveLength(3);
 
-  for (const text of ['Add addresses', 'Create a token', 'Rule']) {
+  for (const text of ['Add addresses', 'Create a token']) {
     expect(textsOf(host, 'button')).not.toContain(text);
   }
+
+  expect(host.querySelector('[aria-label^="Add a rule for"]')).toBeNull();
 
   expect(host.querySelector('[aria-label="Change Everyone"]')).toBeNull();
   expect(

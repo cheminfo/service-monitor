@@ -7,7 +7,7 @@ import { PERIODS, periodBounds } from '../requests/period.ts';
 import { useLoaded } from '../requests/useLoaded.ts';
 
 import { AddressCheck } from './AddressCheck.tsx';
-import { BusiestAddresses } from './BusiestAddresses.tsx';
+import { BusiestSection } from './BusiestSection.tsx';
 import { RefusalMessageForm } from './RefusalMessageForm.tsx';
 import { RefusedSection } from './RefusedSection.tsx';
 import { RulesSection } from './RulesSection.tsx';
@@ -41,12 +41,7 @@ export function AccessPanel(props: AccessPanelProps) {
   const [edited, setEdited] = useState<EditedRule>();
   const bounds = useMemo(() => periodBounds(period, readAt), [period, readAt]);
   const loadAccess = useCallback(() => client.access(bounds), [client, bounds]);
-  const loadAddresses = useCallback(
-    () => client.requestAddresses({ ...bounds, limit: 20 }),
-    [client, bounds],
-  );
   const { value: access, error } = useLoaded(loadAccess);
-  const addresses = useLoaded(loadAddresses);
   const refresh = () => setReadAt(Date.now());
   const addRule = canManage
     ? (address: string) =>
@@ -95,19 +90,10 @@ export function AccessPanel(props: AccessPanelProps) {
             onSelect={setSelection}
             onAddRule={addRule}
           />
-          <h3>Busiest addresses</h3>
-          {addresses.error !== undefined && (
-            <Callout
-              intent="danger"
-              icon="error"
-              title="The addresses were not read"
-            >
-              {addresses.error}
-            </Callout>
-          )}
-          <BusiestAddresses
-            addresses={addresses.value?.addresses ?? []}
+          <BusiestSection
+            client={client}
             rules={access.rules}
+            bounds={bounds}
             onAddRule={addRule}
           />
           <h3>What a refused client is told</h3>

@@ -1,11 +1,17 @@
-import { Button, HTMLTable, Icon } from '@blueprintjs/core';
+import { Button, HTMLTable } from '@blueprintjs/core';
 import { useMemo, useState } from 'react';
 
+import { SortHead } from '../table/SortHead.tsx';
+import { TableExport } from '../table/TableExport.tsx';
+import { TableSearch } from '../table/TableSearch.tsx';
+import type { TableSort } from '../table/useTableQuery.ts';
 import type { UsageGroup } from '../types.ts';
 
 import { CountCells } from './UsageCells.tsx';
 import { COUNT_COLUMNS } from './countColumns.ts';
+import { searchGroups } from './searchGroups.ts';
 import { sortGroups } from './sortGroups.ts';
+import { USAGE_HELP, usageCells } from './usageExport.ts';
 import { keyName } from './usageWords.ts';
 
 const SHORT = 10;
@@ -32,7 +38,8 @@ export interface UsageTableProps {
 }
 
 /**
- * The busiest values of a list, ten until all are asked for. A click on a
+ * The busiest values of a list, ten until all are asked for, searched once
+ * there are more, and exported. A click on a
  * head orders them by it, a second one the other way; the row that sums the
  * others stays last.
  * @param props - See {@link UsageTableProps}.
@@ -40,55 +47,58 @@ export interface UsageTableProps {
  */
 export function UsageTable(props: UsageTableProps) {
   const { title, head = title, none = 'none', groups } = props;
-  const [order, setOrder] = useState({ column: 'Requests', isReversed: false });
+  const [sort, setSort] = useState<TableSort>({
+    column: 'Requests',
+    isDescending: true,
+  });
+  const [text, setText] = useState('');
   const [isWhole, setIsWhole] = useState(false);
   const sorted = useMemo(
-    () => sortGroups(groups, order.column, order.isReversed),
-    [groups, order],
+    () => sortGroups(searchGroups(groups, text), sort),
+    [groups, text, sort],
   );
   if (groups.length === 0) return null;
   const shown = isWhole ? sorted : sorted.slice(0, SHORT);
-  // A figure is first ordered from the most, a name from the first letter.
-  const direction =
-    (order.column === 'key') === order.isReversed ? 'descending' : 'ascending';
-  const orderBy = (column: string) => {
-    setOrder({
-      column,
-      isReversed: order.column === column && !order.isReversed,
-    });
-  };
-  const headOf = (column: string, name: string, className?: string) => (
-    <th
-      key={column}
-      className={className}
-      aria-sort={order.column === column ? direction : undefined}
-    >
-      <button
-        type="button"
-        className="monitor-sort"
-        onClick={() => orderBy(column)}
-      >
-        {name}
-        {order.column === column && (
-          <Icon
-            size={12}
-            icon={direction === 'ascending' ? 'caret-up' : 'caret-down'}
-          />
-        )}
-      </button>
-    </th>
-  );
   return (
     <>
-      <h4>{title}</h4>
+      <div className="monitor-panel__head monitor-panel__head--section">
+        <h4>{title}</h4>
+        {groups.length > SHORT && (
+          <TableSearch
+            label={`Search: ${head}`}
+            placeholder="Search"
+            value={text}
+            onChange={setText}
+            help={USAGE_HELP}
+          />
+        )}
+        <TableExport
+          title={title}
+          fileName={`usage-${head.toLowerCase()}`}
+          load={() => usageCells(sorted, head, none)}
+        />
+      </div>
       <div className="monitor-scroll">
         <HTMLTable compact striped className="monitor-table">
           <thead>
             <tr>
-              {headOf('key', head)}
-              {COUNT_COLUMNS.map((column) =>
-                headOf(column.title, column.title, 'monitor-table__count'),
-              )}
+              <SortHead
+                column="key"
+                title={head}
+                sort={sort}
+                onSort={setSort}
+              />
+              {COUNT_COLUMNS.map((column) => (
+                <SortHead
+                  key={column.title}
+                  column={column.title}
+                  title={column.title}
+                  isFigure
+                  isCount
+                  sort={sort}
+                  onSort={setSort}
+                />
+              ))}
             </tr>
           </thead>
           <tbody>
@@ -103,11 +113,12 @@ export function UsageTable(props: UsageTableProps) {
           </tbody>
         </HTMLTable>
       </div>
-      {groups.length > SHORT && (
+      {sorted.length === 0 && <p className="monitor-note">Nothing matches.</p>}
+      {sorted.length > SHORT && (
         <Button
           size="small"
           variant="minimal"
-          text={isWhole ? 'Show ten' : `Show all ${groups.length}`}
+          text={isWhole ? 'Show ten' : `Show all ${sorted.length}`}
           onClick={() => setIsWhole(!isWhole)}
         />
       )}

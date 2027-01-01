@@ -6,11 +6,16 @@ import type { MonitorClient } from '../apiClient.ts';
 import { RequestsChart } from '../requests/RequestsChart.tsx';
 import type { PeriodBounds } from '../requests/period.ts';
 import { useLoaded } from '../requests/useLoaded.ts';
+import { TableExport } from '../table/TableExport.tsx';
+import { TablePager } from '../table/TablePager.tsx';
+import { TableSearch } from '../table/TableSearch.tsx';
+import { useTableQuery } from '../table/useTableQuery.ts';
 import type { AccessRule } from '../types.ts';
 
 import { RefusedTable } from './RefusedTable.tsx';
 import type { AccessSelection } from './accessSelection.ts';
 import { refusalWords } from './accessWords.ts';
+import { EXPORT_LIMIT, REFUSED_HELP, refusedCells } from './addressTables.ts';
 
 /**
  * What the refusals are read from, and what they share with the panel.
@@ -30,7 +35,8 @@ export interface RefusedSectionProps {
 
 /**
  * The requests refused over the period: how many by reason, and the addresses
- * refused the most. A click on an address charts its own.
+ * refused, searched, ordered by any column, a page at a time, and exported. A
+ * click on an address charts its own.
  * @param props - See {@link RefusedSectionProps}.
  * @returns The section.
  */
@@ -38,9 +44,11 @@ export function RefusedSection(props: RefusedSectionProps) {
   const { client, rules, bounds, selection, onSelect, onAddRule } = props;
   const { from, to } = bounds;
   const address = selection?.kind === 'address' ? selection.address : undefined;
+  const table = useTableQuery('refused');
+  const { text, setText, sort, setSort, query, search } = table;
   const loadAll = useCallback(
-    () => client.refusals({ from, to, limit: 20 }),
-    [client, from, to],
+    () => client.refusals({ from, to, ...query }),
+    [client, from, to, query],
   );
   const loadCharted = useCallback(
     () =>
@@ -67,6 +75,22 @@ export function RefusedSection(props: RefusedSectionProps) {
             onClick={() => onSelect(undefined)}
           />
         )}
+        <TableSearch
+          label="Search the refused addresses"
+          placeholder="47.82 refused:>100"
+          value={text}
+          onChange={setText}
+          help={REFUSED_HELP}
+        />
+        <TableExport
+          title="Refused addresses"
+          fileName="refused-addresses"
+          load={async () => {
+            const every = { from, to, ...search, limit: EXPORT_LIMIT };
+            const { addresses } = await client.refusals(every);
+            return refusedCells(addresses, rules);
+          }}
+        />
       </div>
       {error !== undefined && (
         <Callout
@@ -95,6 +119,8 @@ export function RefusedSection(props: RefusedSectionProps) {
           <RefusedTable
             addresses={all.value.addresses}
             rules={rules}
+            sort={sort}
+            onSort={setSort}
             selected={address}
             onSelect={(picked) =>
               onSelect(
@@ -105,6 +131,10 @@ export function RefusedSection(props: RefusedSectionProps) {
             }
             onAddRule={onAddRule}
           />
+          {all.value.total === 0 && search.q !== undefined && (
+            <p className="monitor-note">No address matches.</p>
+          )}
+          <TablePager table={table} page={all.value} />
         </>
       )}
     </>

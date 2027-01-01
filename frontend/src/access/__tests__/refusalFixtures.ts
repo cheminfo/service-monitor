@@ -39,4 +39,6 @@ export const REFUSALS: RefusalsResponse = {
       lastAt: NOW - 2 * HOUR,
     },
   ],
+  total: 2,
+  offset: 0,
 };

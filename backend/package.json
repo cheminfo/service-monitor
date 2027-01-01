@@ -32,7 +32,8 @@
   "dependencies": {
     "find-my-way": "^9.10.2",
     "ipaddr.js": "^2.5.0",
-    "postgrator": "^8.0.0"
+    "postgrator": "^8.0.0",
+    "smart-sqlite3-filter": "^1.0.0"
   },
   "peerDependencies": {
     "fastify": "^5.0.0",

@@ -2,7 +2,9 @@ import { expect, test } from 'vitest';
 
 import type { UsageCounts, UsageGroup } from '../../types.ts';
 import { OTHER_KEY } from '../../usageTypes.ts';
+import { searchGroups } from '../searchGroups.ts';
 import { sortGroups } from '../sortGroups.ts';
+import { usageCells } from '../usageExport.ts';
 import {
   dayName,
   daySeries,
@@ -68,8 +70,8 @@ test('addresses are ordered by number, and the others stay last', () => {
     { ...COUNTS, key: '192.0.2.10', requests: 7 },
     { ...COUNTS, key: '192.0.2.9', requests: 5 },
   ];
-  const keys = (column: string, isReversed: boolean) =>
-    sortGroups(groups, column, isReversed).map(({ key }) => key);
+  const keys = (column: string, isDescending: boolean) =>
+    sortGroups(groups, { column, isDescending }).map(({ key }) => key);
 
   expect(keys('key', false)).toStrictEqual([
     '192.0.2.9',
@@ -81,9 +83,28 @@ test('addresses are ordered by number, and the others stay last', () => {
     '192.0.2.9',
     OTHER_KEY,
   ]);
-  expect(keys('Requests', false)).toStrictEqual([
+  expect(keys('Requests', true)).toStrictEqual([
     '192.0.2.10',
     '192.0.2.9',
     OTHER_KEY,
   ]);
+});
+
+test('a list is searched by its values and its figures, and exported without formulas', () => {
+  const groups: UsageGroup[] = [
+    { ...COUNTS, key: 'Googlebot/2.1', requests: 90 },
+    { ...COUNTS, key: '2001:db8::1', requests: 7 },
+    { ...COUNTS, key: '=HYPERLINK("x")', requests: 5 },
+  ];
+  const keys = (text: string) =>
+    searchGroups(groups, text).map(({ key }) => key);
+
+  expect(keys('bot')).toStrictEqual(['Googlebot/2.1']);
+  expect(keys('requests:<50 2001:db8')).toStrictEqual(['2001:db8::1']);
+  expect(keys(' ')).toHaveLength(3);
+
+  const { header, rows } = usageCells(groups, 'Program', 'none named');
+
+  expect(header.slice(0, 2)).toStrictEqual(['Program', 'Requests']);
+  expect(rows[2]?.slice(0, 2)).toStrictEqual([`'=HYPERLINK("x")`, '5']);
 });

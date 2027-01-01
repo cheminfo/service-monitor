@@ -26,6 +26,7 @@ import type {
   RequestAddressesResponse,
   RequestStatsResponse,
   RequestsResponse,
+  RowsQuery,
   StatisticsMonthResponse,
   StatisticsResponse,
   UsageMonthResponse,
@@ -120,13 +121,11 @@ export function createMonitorClient(
       request<RequestStatsResponse>(
         `/requests/stats?${searchOf({ ...query })}`,
       ),
-    requestAddresses: (period: {
-      from?: number;
-      to?: number;
-      limit?: number;
-    }) =>
+    requestAddresses: (
+      query: RowsQuery & { from?: number; to?: number } = {},
+    ) =>
       request<RequestAddressesResponse>(
-        `/requests/addresses?${searchOf(period)}`,
+        `/requests/addresses?${searchOf({ ...query })}`,
       ),
     refusals: (query: RefusalsQuery = {}) =>
       request<RefusalsResponse>(`/requests/refused?${searchOf({ ...query })}`),

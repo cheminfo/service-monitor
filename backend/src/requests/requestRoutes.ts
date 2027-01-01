@@ -1,12 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 
-import { parseAddress } from '../access/addressRange.ts';
 import type { MonitorPreHandler } from '../plugin.ts';
-import type { RefusalsResponse } from '../refusalTypes.ts';
 import type {
   RequestAccess,
-  RequestAddress,
-  RequestAddressesResponse,
   RequestBucket,
   RequestRule,
   RequestStatsResponse,
@@ -15,6 +11,7 @@ import type {
 import { documented } from '../routeSchema.ts';
 import type { MonitorStore } from '../store/MonitorStore.ts';
 
+import { PERIOD, canonical, registerAddressRoutes } from './addressRoutes.ts';
 import { statsPeriod } from './requestStatistics.ts';
 
 /**
@@ -30,11 +27,6 @@ export interface RequestRouteOptions {
    */
   preHandler?: MonitorPreHandler;
 }
-
-const PERIOD = {
-  from: { type: 'integer', description: 'The start, in unix milliseconds' },
-  to: { type: 'integer', description: 'The end, in unix milliseconds' },
-} as const;
 
 /**
  * Register `GET /requests`, a page of requests, `GET /requests/stats`, their
@@ -148,91 +140,5 @@ export function registerRequestRoutes(
     },
   );
 
-  fastify.get<{ Querystring: { from?: number; to?: number; limit?: number } }>(
-    '/requests/addresses',
-    {
-      preHandler,
-      schema: documented({
-        summary: 'The addresses that sent the most requests in a period',
-        querystring: {
-          type: 'object',
-          properties: {
-            ...PERIOD,
-            limit: { type: 'integer', minimum: 1, maximum: 500 },
-          },
-        },
-      }),
-    },
-    async (request): Promise<RequestAddressesResponse> => {
-      const now = Date.now();
-      const { from, to } = statsPeriod(
-        { ...request.query, bucket: 'day' },
-        now,
-      );
-      const opened = await store();
-      const ruleOf = opened.access.attribution(now);
-      const rows = opened.requests.addressTotals(
-        from,
-        to,
-        request.query.limit ?? 50,
-      );
-      const addresses = new Array<RequestAddress>(rows.length);
-      for (let index = 0; index < rows.length; index++) {
-        const row = rows[index] as (typeof rows)[0];
-        addresses[index] = { ...row, ruleId: ruleOf(row.address) };
-      }
-      return { from, to, addresses };
-    },
-  );
-
-  fastify.get<{
-    Querystring: {
-      from?: number;
-      to?: number;
-      bucket?: RequestBucket;
-      address?: string;
-      limit?: number;
-    };
-  }>(
-    '/requests/refused',
-    {
-      preHandler,
-      schema: documented({
-        summary: 'The requests refused in a period, by reason and by address',
-        description:
-          'Each address comes with its requests refused, its busiest hour, and the requests it was served in the days the period touches.',
-        querystring: {
-          type: 'object',
-          properties: {
-            ...PERIOD,
-            bucket: { enum: ['hour', 'day'] },
-            address: { type: 'string', maxLength: 100 },
-            limit: { type: 'integer', minimum: 1, maximum: 500 },
-          },
-        },
-      }),
-    },
-    async (request): Promise<RefusalsResponse> => {
-      const { address, limit, ...period } = request.query;
-      const now = Date.now();
-      const opened = await store();
-      return opened.requests.refused.read(
-        statsPeriod(period, now),
-        opened.access.attribution(now),
-        {
-          address: address === undefined ? undefined : canonical(address),
-          limit,
-        },
-      );
-    },
-  );
-}
-
-/**
- * An address as the requests keep it.
- * @param address - the address, as the reader wrote it
- * @returns it
- */
-function canonical(address: string): string {
-  return parseAddress(address)?.toString() ?? address;
+  registerAddressRoutes(fastify, options);
 }

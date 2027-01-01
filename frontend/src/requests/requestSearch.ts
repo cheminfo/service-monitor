@@ -1,4 +1,4 @@
-import type { RequestAccess, RequestBucket } from '../types.ts';
+import type { RequestAccess, RequestBucket, RowsQuery } from '../types.ts';
 
 /**
  * Which requests a page holds.
@@ -85,20 +85,13 @@ export interface RequestStatsQuery {
 /**
  * Which refusals a reader asks for.
  */
-export interface RefusalsQuery extends Pick<
-  RequestStatsQuery,
-  'from' | 'to' | 'bucket'
-> {
+export interface RefusalsQuery
+  extends RowsQuery, Pick<RequestStatsQuery, 'from' | 'to' | 'bucket'> {
   /**
    * Only this address.
    * @default undefined
    */
   address?: string;
-  /**
-   * The most addresses listed, the most refused first.
-   * @default 50
-   */
-  limit?: number;
 }
 
 /**
