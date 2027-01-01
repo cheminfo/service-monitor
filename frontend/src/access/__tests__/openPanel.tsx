@@ -32,7 +32,7 @@ export async function openPanel(
     if (route === '/access') return access;
     if (route === '/requests/refused') return REFUSALS;
     if (route === '/requests/addresses') {
-      return { from: 0, to: NOW, addresses: [] };
+      return { from: 0, to: NOW, addresses: [], total: 0, offset: 0 };
     }
     if (route === '/requests/stats') {
       return { slots: [], bucket: 'day', byAccess: [] };

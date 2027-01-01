@@ -219,9 +219,53 @@ export interface RequestAddress extends RequestCounts {
 }
 
 /**
- * The addresses that sent the most requests in a period.
+ * Which rows of a table are read, and in which order.
  */
-export interface RequestAddressesResponse {
+export interface RowsQuery {
+  /**
+   * What is searched, as smart-sqlite3-filter reads it: `47.82 refused:>100`.
+   * @default undefined — every row
+   */
+  q?: string;
+  /**
+   * The column the rows are ordered by.
+   * @default undefined — the one the route orders them by
+   */
+  sort?: string;
+  /**
+   * @default 'desc'
+   */
+  order?: 'asc' | 'desc';
+  /**
+   * The rows skipped before the page.
+   * @default 0
+   */
+  offset?: number;
+  /**
+   * The most rows answered.
+   * @default 50
+   */
+  limit?: number;
+}
+
+/**
+ * Where a page stands among the rows that match.
+ */
+export interface RowsPage {
+  /**
+   * The rows that match, on every page.
+   */
+  total: number;
+  /**
+   * The rows before the page: the last page's when fewer match than asked.
+   */
+  offset: number;
+}
+
+/**
+ * A page of the addresses that sent requests in a period.
+ */
+export interface RequestAddressesResponse extends RowsPage {
   from: number;
   to: number;
   addresses: RequestAddress[];

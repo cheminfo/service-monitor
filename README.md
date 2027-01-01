@@ -431,22 +431,22 @@ plugin goes to `recordRequests` too.
 - **The access rules, their tokens and the job runs are not in the log.** They
   are lost with the store: back it up before deleting it.
 
-| Route                             | Answers                                                                                                                                   |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /requests`                   | a page of requests, the newest first; `address`, `ruleId`, `route`, `part`, `source`, `access`, `failed`, `before`, `limit`               |
-| `GET /requests/stats`             | the requests of a period by source, by access, and by route and part, by the hour up to a week; `route` and `part`, `ruleId` or `address` |
-| `GET /requests/addresses`         | the busiest addresses of a period, with the rule that decided each                                                                        |
-| `GET /requests/refused`           | the requests refused over a period by reason, and the addresses refused the most; `address`, `limit`                                      |
-| `GET /usage`                      | every month since the service counts, with its requests, visits and addresses                                                             |
-| `GET /usage/:month`               | a month, `2026-12`, by day, by hour, and its busiest routes, statuses, sources, addresses, programs and referring sites; 404 when empty   |
-| `GET /access`                     | the routes and their parts, the host names and every rule, with its requests over the period and what is used of its limits               |
-| `GET /access/decision`            | what the rules say of `address` on each route, what it used of its limits, and why                                                        |
-| `POST /access/rules`              | add a rule for addresses: 201; 400 with the reason, 409 when its addresses already have a rule                                            |
-| `POST /access/rules/:id/tokens`   | create a token for the rule, `{ label, expiresAt }`: 201 with the token; 404 when no rule that can have one has the id                    |
-| `GET /access/rules/:id/token`     | a token whole, to whoever may change the rules; 404 when the id is not one, 409 when it was created before tokens were kept               |
-| `PUT`, `DELETE /access/rules/:id` | change or remove a rule, its tokens with it; everyone's is only changed                                                                   |
-| `PATCH /access/rules/:id`         | `{ disabled }`: skip a rule or a token, or take it into account again                                                                     |
-| `PUT /access/settings`            | the text a refused client is told                                                                                                         |
+| Route                             | Answers                                                                                                                                             |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /requests`                   | a page of requests, the newest first; `address`, `ruleId`, `route`, `part`, `source`, `access`, `failed`, `before`, `limit`                         |
+| `GET /requests/stats`             | the requests of a period by source, by access, and by route and part, by the hour up to a week; `route` and `part`, `ruleId` or `address`           |
+| `GET /requests/addresses`         | the addresses of a period, the busiest first, with the rule that decided each; `q`, `sort`, `order`, `offset`, `limit`                              |
+| `GET /requests/refused`           | the requests refused over a period by reason, and the addresses refused, the most refused first; `address`, `q`, `sort`, `order`, `offset`, `limit` |
+| `GET /usage`                      | every month since the service counts, with its requests, visits and addresses                                                                       |
+| `GET /usage/:month`               | a month, `2026-12`, by day, by hour, and its busiest routes, statuses, sources, addresses, programs and referring sites; 404 when empty             |
+| `GET /access`                     | the routes and their parts, the host names and every rule, with its requests over the period and what is used of its limits                         |
+| `GET /access/decision`            | what the rules say of `address` on each route, what it used of its limits, and why                                                                  |
+| `POST /access/rules`              | add a rule for addresses: 201; 400 with the reason, 409 when its addresses already have a rule                                                      |
+| `POST /access/rules/:id/tokens`   | create a token for the rule, `{ label, expiresAt }`: 201 with the token; 404 when no rule that can have one has the id                              |
+| `GET /access/rules/:id/token`     | a token whole, to whoever may change the rules; 404 when the id is not one, 409 when it was created before tokens were kept                         |
+| `PUT`, `DELETE /access/rules/:id` | change or remove a rule, its tokens with it; everyone's is only changed                                                                             |
+| `PATCH /access/rules/:id`         | `{ disabled }`: skip a rule or a token, or take it into account again                                                                               |
+| `PUT /access/settings`            | the text a refused client is told                                                                                                                   |
 
 ### The statistics of a site's client
 
@@ -571,11 +571,14 @@ says what it costs. The Requests tab charts the requests of a period by
 source, access or route, totals each route and each of its parts, and lists the
 latest requests, filtered by address, rule, source, access or failure. The
 Usage tab charts the last twelve months, totals every month, and shows one in
-detail, its lists ordered by a click on a head. The Access tab lists every rule, a row for each route or part it names, a key on
+detail, its lists ordered by a click on a head, searched and exported. The
+Access tab lists every rule, a row for each route or part it names, a key on
 those that need a token, and a column for each window, with its requests (a
 click charts them), and under its name, its tokens; then what the rules say of
 one address, the refused addresses by reason, the busiest addresses, and the
-text a refused client reads. With `canManageAccess`, all of it is changed
+text a refused client reads. The refused and the busiest addresses are ordered by
+a click on a head, searched (`47.80 refused:>20`), read page by page and exported
+as CSV or TSV. With `canManageAccess`, all of it is changed
 there: a rule is added, changed, disabled or removed, its ranges drawn bit by
 bit, its limits as a tree of its own lines with a Token box on each, a line
 for a route or a part added from a menu only where it differs from the line

@@ -349,7 +349,9 @@ function answerOf(route: string): unknown {
       totals: { requests: 0, addresses: 0 },
       byRefusal: [],
       addresses: [],
+      total: 0,
+      offset: 0,
     };
   }
-  return { from: 0, to: NOW, addresses: [] };
+  return { from: 0, to: NOW, addresses: [], total: 0, offset: 0 };
 }

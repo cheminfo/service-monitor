@@ -20,6 +20,7 @@ export function visibleTexts(html: string): string[] {
  */
 export function decodeEntities(text: string): string {
   return text
+    .replaceAll('\u00A0', ' ')
     .replaceAll('&quot;', '"')
     .replaceAll('&#x27;', "'")
     .replaceAll('&lt;', '<')

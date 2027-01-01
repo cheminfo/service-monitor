@@ -2,17 +2,27 @@ import { Button, HTMLTable } from '@blueprintjs/core';
 import { formatInteger, formatRelativeTime } from 'react-cheminfo/core';
 
 import { StickyHead } from '../StickyHead.tsx';
+import { SortHead } from '../table/SortHead.tsx';
+import type { TableSort } from '../table/useTableQuery.ts';
 import type { AccessRule, RequestAddress } from '../types.ts';
 
 import { RuleName } from './RuleName.tsx';
 
+const COUNT = { isFigure: true, isCount: true } as const;
+
 /**
- * The busiest addresses, the rules they fall in, and what adding a rule
+ * The addresses, the rules they fall in, their order, and what adding a rule
  * for one does.
  */
 export interface BusiestAddressesProps {
   addresses: readonly RequestAddress[];
   rules: readonly AccessRule[];
+  sort: TableSort;
+  onSort: (sort: TableSort) => void;
+  /**
+   * Whether only the addresses of a search are listed.
+   */
+  isSearched: boolean;
   /**
    * Starts a rule for this one address.
    * @default undefined — the addresses are read, not given rules
@@ -21,28 +31,53 @@ export interface BusiestAddressesProps {
 }
 
 /**
- * The addresses that sent the most requests in the period, the busiest
- * first, with the range each falls in.
+ * A page of the addresses that sent requests in the period, with the rule
+ * naming each. A click on a head orders them by it.
  * @param props - See {@link BusiestAddressesProps}.
  * @returns The table, or a note when no request came.
  */
 export function BusiestAddresses(props: BusiestAddressesProps) {
-  const { addresses, rules, onAddRule } = props;
+  const { addresses, rules, sort, onSort, isSearched, onAddRule } = props;
+  const ordered = { sort, onSort };
   if (addresses.length === 0) {
-    return <p className="monitor-note">No address sent a request.</p>;
+    return (
+      <p className="monitor-note">
+        {isSearched ? 'No address matches.' : 'No address sent a request.'}
+      </p>
+    );
   }
   return (
     <div className="monitor-scroll">
       <HTMLTable compact striped className="monitor-table">
         <StickyHead>
           <tr>
-            <th>Address</th>
-            <th>Rule</th>
-            <th className="monitor-table__count">Requests</th>
-            <th className="monitor-table__count">Refused</th>
-            <th className="monitor-table__count">Over limit</th>
-            <th className="monitor-table__count">5xx</th>
-            <th>Last</th>
+            <SortHead column="address" title="Address" {...ordered} />
+            <SortHead column="rule" title="Rule" {...ordered} />
+            <SortHead
+              column="requests"
+              title="Requests"
+              {...COUNT}
+              {...ordered}
+            />
+            <SortHead
+              column="blocked"
+              title="Refused"
+              {...COUNT}
+              {...ordered}
+            />
+            <SortHead
+              column="limited"
+              title="Over limit"
+              {...COUNT}
+              {...ordered}
+            />
+            <SortHead
+              column="serverErrors"
+              title="5xx"
+              {...COUNT}
+              {...ordered}
+            />
+            <SortHead column="lastAt" title="Last" isFigure {...ordered} />
             {onAddRule !== undefined && <th />}
           </tr>
         </StickyHead>

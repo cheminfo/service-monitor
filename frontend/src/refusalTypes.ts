@@ -3,7 +3,7 @@
  * holds the same file.
  */
 
-import type { RefusalReason, RequestBucket } from './requestTypes.ts';
+import type { RefusalReason, RequestBucket, RowsPage } from './requestTypes.ts';
 
 /**
  * The requests refused for one reason, with a series.
@@ -53,7 +53,7 @@ export interface RefusedAddress {
 /**
  * The requests refused in a period, by reason and by address.
  */
-export interface RefusalsResponse {
+export interface RefusalsResponse extends RowsPage {
   /**
    * The first slot's start, in unix milliseconds.
    */
@@ -76,7 +76,7 @@ export interface RefusalsResponse {
   };
   byRefusal: RefusalGroup[];
   /**
-   * The addresses refused the most, the most refused first.
+   * A page of the addresses refused, `total` and `offset` being theirs.
    */
   addresses: RefusedAddress[];
 }

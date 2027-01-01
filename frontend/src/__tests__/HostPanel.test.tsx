@@ -22,7 +22,7 @@ function metersOf(host: HostMetrics) {
   const html = renderToStaticMarkup(<HostPanel host={host} />);
   return Array.from(html.matchAll(METER), ({ groups }) => ({
     label: groups?.label,
-    share: groups?.share,
+    share: decodeEntities(groups?.share ?? ''),
     bar: Number(groups?.bar),
     intent: groups?.intent,
     detail: decodeEntities(groups?.detail ?? ''),
@@ -65,7 +65,7 @@ test('outside a container, the processor, the memory and the data volume of the 
 });
 
 test('the machine is named under the bars, with how long it has been up', () => {
-  const html = renderToStaticMarkup(<HostPanel host={HOST} />);
+  const html = decodeEntities(renderToStaticMarkup(<HostPanel host={HOST} />));
 
   expect(html).toContain('<p class="monitor-note">web-1, up 76 h 05 min.</p>');
 });

@@ -3,20 +3,23 @@ import { formatInteger, formatRelativeTime } from 'react-cheminfo/core';
 import { useDocumentListNavigation } from 'react-cheminfo/ui';
 
 import { StickyHead } from '../StickyHead.tsx';
+import { SortHead } from '../table/SortHead.tsx';
+import type { TableSort } from '../table/useTableQuery.ts';
 import type { AccessRule, RefusedAddress } from '../types.ts';
 
 import { RuleName } from './RuleName.tsx';
 import { refusalWords } from './accessWords.ts';
 
+const COUNT = { isFigure: true, isCount: true } as const;
+
 /**
  * The addresses refused, which one is picked, and what adding a rule does.
  */
 export interface RefusedTableProps {
-  /**
-   * The addresses, the most refused first.
-   */
   addresses: readonly RefusedAddress[];
   rules: readonly AccessRule[];
+  sort: TableSort;
+  onSort: (sort: TableSort) => void;
   selected: string | undefined;
   onSelect: (address: string | undefined) => void;
   /**
@@ -27,14 +30,16 @@ export interface RefusedTableProps {
 }
 
 /**
- * The addresses refused the most, why, and what they were served beside. A
- * click on a row, or Enter on it, charts the address; ArrowUp and ArrowDown
+ * A page of the addresses refused, why, and what they were served beside. A
+ * click on a head orders them by it. A click on a row, or Enter on it, charts the address; ArrowUp and ArrowDown
  * move to the next one.
  * @param props - See {@link RefusedTableProps}.
  * @returns The table, or nothing when no address was refused.
  */
 export function RefusedTable(props: RefusedTableProps) {
   const { addresses, rules, selected, onSelect, onAddRule } = props;
+  const { sort, onSort } = props;
+  const ordered = { sort, onSort };
   const containerRef = useDocumentListNavigation<HTMLDivElement>({
     length: selected === undefined ? 0 : addresses.length,
     selectedIndex: addresses.findIndex((one) => one.address === selected),
@@ -46,14 +51,24 @@ export function RefusedTable(props: RefusedTableProps) {
       <HTMLTable compact striped interactive className="monitor-table">
         <StickyHead>
           <tr>
-            <th>Address</th>
-            <th>Rule</th>
-            <th className="monitor-table__count">Refused</th>
-            <th>Why</th>
-            <th className="monitor-table__count">In its busiest hour</th>
-            <th className="monitor-table__count">Served</th>
-            <th>First</th>
-            <th>Last</th>
+            <SortHead column="address" title="Address" {...ordered} />
+            <SortHead column="rule" title="Rule" {...ordered} />
+            <SortHead
+              column="refused"
+              title="Refused"
+              {...COUNT}
+              {...ordered}
+            />
+            <SortHead column="why" title="Why" {...ordered} />
+            <SortHead
+              column="busiestHour"
+              title="In its busiest hour"
+              {...COUNT}
+              {...ordered}
+            />
+            <SortHead column="served" title="Served" {...COUNT} {...ordered} />
+            <SortHead column="firstAt" title="First" isFigure {...ordered} />
+            <SortHead column="lastAt" title="Last" isFigure {...ordered} />
             {onAddRule !== undefined && <th />}
           </tr>
         </StickyHead>

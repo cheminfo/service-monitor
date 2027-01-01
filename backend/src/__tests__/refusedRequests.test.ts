@@ -71,6 +71,8 @@ test('the refusals are counted by reason, by address and by hour', async () => {
         lastAt: MIDNIGHT + 2 * HOUR,
       },
     ],
+    total: 2,
+    offset: 0,
   });
 
   const one = store.requests.refused.read(period, () => null, {
@@ -115,4 +117,45 @@ test('the route answers the refusals of the guard', async () => {
     byRefusal: { blocked: 2 },
     served: 0,
   });
+});
+
+test('the routes search, order and page the addresses, and say what they cannot read', async () => {
+  const store = await openStore();
+  addRule(store, 'Bot', ['192.0.2.0/24'], 'block');
+  const fastify = await serve(store);
+  await fastify.inject(from('192.0.2.10'));
+  await fastify.inject(from('192.0.2.9'));
+  await fastify.inject(from('198.51.100.5'));
+
+  await expect.poll(() => store.requests.page({}).requests.length).toBe(3);
+
+  const refused = await fastify.inject(
+    '/v1/monitor/requests/refused?q=bot%20why:blocked&sort=address&order=asc&limit=1',
+  );
+
+  expect(refused.json()).toMatchObject({
+    totals: { requests: 2, addresses: 2 },
+    addresses: [{ address: '192.0.2.9' }],
+    total: 2,
+    offset: 0,
+  });
+
+  const busiest = await fastify.inject(
+    '/v1/monitor/requests/addresses?q=refused:0&sort=address',
+  );
+
+  expect(busiest.json()).toMatchObject({
+    addresses: [{ address: '198.51.100.5', ruleId: null }],
+    total: 1,
+    offset: 0,
+  });
+
+  const mistaken = await fastify.inject(
+    '/v1/monitor/requests/addresses?q=colour:red',
+  );
+
+  expect([mistaken.statusCode, mistaken.json<Error>().message]).toStrictEqual([
+    400,
+    'Field colour does not exist in the schema',
+  ]);
 });

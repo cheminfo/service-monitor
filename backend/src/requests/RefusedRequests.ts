@@ -5,9 +5,12 @@ import type {
   RefusalsResponse,
   RefusedAddress,
 } from '../refusalTypes.ts';
-import type { RefusalReason } from '../requestTypes.ts';
+import type { RefusalReason, RowsQuery } from '../requestTypes.ts';
 import { TypedStatement } from '../store/TypedStatement.ts';
 
+import type { RuleNames } from './addressColumns.ts';
+import { refusedColumns } from './addressColumns.ts';
+import { pickRows } from './pickRows.ts';
 import { dayOf } from './requestRows.ts';
 import type { StatsPeriod } from './requestStatistics.ts';
 import { DAY, HOUR, slotsOf } from './requestStatistics.ts';
@@ -15,17 +18,17 @@ import { DAY, HOUR, slotsOf } from './requestStatistics.ts';
 /**
  * Which refusals are read.
  */
-export interface RefusalQuery {
+export interface RefusalQuery extends RowsQuery {
   /**
    * Only this address.
    * @default undefined — every one
    */
   address?: string;
   /**
-   * The most addresses listed, the most refused first.
-   * @default 50
+   * The names of the rules, to search and to order by.
+   * @default undefined — a rule goes by its id
    */
-  limit?: number;
+  ruleNames?: RuleNames;
 }
 
 /**
@@ -55,7 +58,7 @@ export class RefusedRequests {
     ruleOf: (address: string) => number | null,
     query: RefusalQuery = {},
   ): RefusalsResponse {
-    const { address = null, limit = 50 } = query;
+    const { address = null, ruleNames = new Map(), sort = 'refused' } = query;
     const where = [period.from, period.to, address, address] as const;
     const slots = slotsOf(period);
     const byRefusal = groupsOf(
@@ -63,17 +66,22 @@ export class RefusedRequests {
       period,
       slots.length,
     );
+    const found = this.#addresses(period, ruleOf, address);
+    const { rows, total, offset } = pickRows(
+      found,
+      { ...query, sort },
+      refusedColumns(ruleNames),
+    );
     let requests = 0;
     for (const group of byRefusal) requests += group.requests;
     return {
       ...period,
       slots,
-      totals: {
-        requests,
-        addresses: this.#statements.count.get(...where)?.addresses ?? 0,
-      },
+      totals: { requests, addresses: found.length },
       byRefusal,
-      addresses: this.#addresses(period, ruleOf, address, limit),
+      addresses: rows,
+      total,
+      offset,
     };
   }
 
@@ -86,29 +94,21 @@ export class RefusedRequests {
   }
 
   /**
-   * The addresses refused the most in a period.
+   * The addresses refused in a period.
    * @param period - the period
    * @param ruleOf - the rule naming an address, or null
    * @param address - only this one, or null for every one
-   * @param limit - the most addresses
    * @returns them, the most refused first
    */
   #addresses(
     period: StatsPeriod,
     ruleOf: (address: string) => number | null,
     address: string | null,
-    limit: number,
   ): RefusedAddress[] {
     const { from, to } = period;
     const statements = this.#statements;
     const found = new Map<string, RefusedAddress>();
-    for (const row of statements.addresses.all(
-      from,
-      to,
-      address,
-      address,
-      limit,
-    )) {
+    for (const row of statements.addresses.all(from, to, address, address)) {
       found.set(row.address, {
         ...row,
         ruleId: ruleOf(row.address),
@@ -185,10 +185,6 @@ function prepareRefusalStatements(database: DatabaseSync) {
       `SELECT hour, refusal, sum(requests) AS requests
        FROM request_refusals WHERE ${where} GROUP BY hour, refusal`,
     ),
-    count: prepare<{ addresses: number }>(
-      `SELECT count(DISTINCT address) AS addresses
-       FROM request_refusals WHERE ${where}`,
-    ),
     addresses: prepare<AddressRow>(
       `SELECT address, sum(inHour) AS refused, max(inHour) AS busiestHour,
          min(firstAt) AS firstAt, max(lastAt) AS lastAt
@@ -197,7 +193,7 @@ function prepareRefusalStatements(database: DatabaseSync) {
            max(lastAt) AS lastAt
          FROM request_refusals WHERE ${where} GROUP BY hour, address
        )
-       GROUP BY address ORDER BY refused DESC, address LIMIT ?`,
+       GROUP BY address ORDER BY refused DESC, address`,
     ),
     reasons: prepare<ReasonRow>(
       `SELECT address, refusal, sum(requests) AS requests
